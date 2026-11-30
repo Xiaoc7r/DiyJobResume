@@ -8,6 +8,7 @@ import {
   toMarkdown,
   readResume,
   templates,
+  visibleTemplates,
 } from "./flow";
 import { skillLines } from "./samples";
 describe("selection formatting", () => {
@@ -100,19 +101,18 @@ describe("requested examples", () => {
 
 describe("template defaults and CSS backups", () => {
   it("uses the requested template order and common typography", () => {
-    expect(templates.map((t) => t.id)).toEqual([
+    expect(visibleTemplates.map((t) => t.id)).toEqual([
       "blue",
-      "black",
       "ribbon",
-      "violet",
-      "teal",
-      "academic",
       "noir",
-      "reexam",
-      "purplebar",
-      "grove",
-      "folio",
       "harbor",
+      "teal",
+      "violet",
+      "purplebar",
+      "folio",
+      "grove",
+      "black",
+      "academic",
       "blank",
     ]);
     const first = initialResume();
@@ -121,6 +121,13 @@ describe("template defaults and CSS backups", () => {
       expect(toMarkdown(doc.lines)).toBe(toMarkdown(first.lines));
       expect(doc.settings.types).toEqual(first.settings.types);
     }
+  });
+  it("keeps the retired template readable in existing drafts", () => {
+    const draft = initialResume("reexam");
+    expect(readResume(JSON.parse(JSON.stringify(draft)))).toMatchObject({
+      template: "reexam",
+      settings: { accent: draft.settings.accent },
+    });
   });
   it("preserves CSS backups and migrates older drafts without CSS", () => {
     const doc = initialResume();

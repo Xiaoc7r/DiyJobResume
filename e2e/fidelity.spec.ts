@@ -300,11 +300,11 @@ test("all six templates preserve source text metrics while template paint become
 }) => {
   for (const template of [
     "炒肉多经典",
-    "紫图 · 研发履历",
-    "黑线 · 专业履历",
-    "标签 · 技术履历",
-    "红序 · 系统架构",
-    "青岚 · 工程实践",
+    "紫图",
+    "黑线",
+    "标签",
+    "红序",
+    "青峰",
   ]) {
     await page
       .getByRole("button", { name: `使用${template}模板`, exact: true })

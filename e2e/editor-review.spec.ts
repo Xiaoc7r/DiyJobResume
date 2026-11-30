@@ -7,9 +7,7 @@ test("selected link colors override a red theme, survive Markdown, undo and free
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
-  await page
-    .getByRole("button", { name: "使用红序 · 系统架构模板", exact: true })
-    .click();
+  await page.getByRole("button", { name: "使用红序模板", exact: true }).click();
   const link = page.locator(".simple-editor .simple-input a").first();
   await link.evaluate((el) => {
     const range = document.createRange();
@@ -104,9 +102,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
   await expect(
     page.getByRole("button", { name: "正文两端对齐", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
-  await page
-    .getByRole("button", { name: "使用紫图 · 研发履历模板", exact: true })
-    .click();
+  await page.getByRole("button", { name: "使用紫图模板", exact: true }).click();
   await expect(page.locator(".paper-workspace .row-section").first()).toHaveCSS(
     "display",
     "flex",

@@ -1028,6 +1028,29 @@ a {
   color: #958d82;
   margin: 7px 0 0;
 }
+.template-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+}
+.template-card-footer p {
+  margin: 0;
+  font-size: 11px;
+  color: #70665b;
+}
+.template-card-index {
+  min-width: 24px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: #e8e3db;
+  color: #71675e;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+}
 .library-note {
   color: #a09a90;
   font-size: 11px;

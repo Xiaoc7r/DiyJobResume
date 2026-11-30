@@ -173,6 +173,10 @@
   :is(.template-card p, .doc-list small, .agent-plan p, .module-group small) {
   color: #bcb2a5;
 }
+.studio.is-dark .template-card-index {
+  background: #443d34;
+  color: #c9baab;
+}
 .studio.is-dark .simple-input {
   color: #e5dfd5;
 }

@@ -137,9 +137,7 @@ test("header choices align both name and contact independently of template selec
     )
     .toEqual(["left", "left"]);
   await page.getByRole("tab", { name: "整套模板", exact: true }).click();
-  await page
-    .getByRole("button", { name: "使用黑线 · 专业履历模板", exact: true })
-    .click();
+  await page.getByRole("button", { name: "使用黑线模板", exact: true }).click();
   await expect
     .poll(() =>
       page
