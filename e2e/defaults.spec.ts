@@ -2,17 +2,16 @@ import { test, expect } from "@playwright/test";
 
 const names = [
   "炒肉多经典",
-  "黑线 · 专业履历",
-  "标签 · 技术履历",
-  "红序 · 系统架构",
-  "青岚 · 工程实践",
-  "紫图 · 研发履历",
+  "标签",
   "黑调",
-  "复试",
-  "紫横",
-  "松墨",
-  "铜页",
   "深港",
+  "青峰",
+  "红序",
+  "紫横",
+  "铜页",
+  "松墨",
+  "黑线",
+  "紫图",
 ];
 const geometry = async (page: import("@playwright/test").Page) =>
   page.locator(".resume-paper").evaluateAll((papers) =>
@@ -55,6 +54,9 @@ test("the QAQ example keeps its extended paper and six elements through all styl
         cards.map((card) => card.getAttribute("aria-label")),
       ),
   ).toEqual([...names, "白板"].map((name) => `使用${name}模板`));
+  await expect(page.locator(".template-card-index")).toHaveText(
+    [...names, "白板"].map((_, index) => String(index + 1).padStart(2, "0")),
+  );
   const originalGeometry = await geometry(page),
     original = await saved(page);
   expect(original.freeform.pages[0]).toMatchObject({
@@ -92,7 +94,7 @@ test("the QAQ example keeps its extended paper and six elements through all styl
       });
     });
     expect(clear, name).toBe(true);
-    if (name.startsWith("青岚"))
+    if (name === "青峰")
       expect(
         await page
           .locator('.row-section [data-title="实习经历"]')

@@ -36,6 +36,7 @@ import {
   toMarkdown,
   parseMarkdown,
   templates,
+  visibleTemplates,
   applyTemplate,
   modules,
   insertModule,
@@ -3033,7 +3034,7 @@ export default function Studio() {
                             }}
                           />
                         ))}
-                        {templates.map((t) => (
+                        {visibleTemplates.map((t, index) => (
                           <button
                             className={`template-card ${doc.template === t.id && !doc.templateStyle ? "active" : ""}`}
                             key={t.id}
@@ -3084,7 +3085,15 @@ export default function Studio() {
                                 <Check size={15} />
                               )}
                             </div>
-                            <p>{t.desc}</p>
+                            <div className="template-card-footer">
+                              <p>{t.desc}</p>
+                              <span
+                                className="template-card-index"
+                                aria-hidden="true"
+                              >
+                                {String(index + 1).padStart(2, "0")}
+                              </span>
+                            </div>
                           </button>
                         ))}
                         <button

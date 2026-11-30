@@ -42,7 +42,7 @@ test("new skins keep the sample on one page with identical 29px headings and ali
       }),
     );
   const originalIcons = await iconGeometry();
-  for (const name of ["黑调", "复试", "紫横"]) {
+  for (const name of ["黑调", "紫横"]) {
     await page
       .getByRole("button", { name: `使用${name}模板`, exact: true })
       .click();

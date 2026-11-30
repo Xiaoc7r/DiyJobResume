@@ -30,7 +30,12 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { applyTemplate, initialResume, templates, toMarkdown } from "./flow";
+import {
+  applyTemplate,
+  initialResume,
+  visibleTemplates,
+  toMarkdown,
+} from "./flow";
 import { lineHtml } from "./render";
 import "./product-tour.css";
 import { TourResume } from "./TourResume";
@@ -59,6 +64,7 @@ const steps = [
   },
 ];
 const headings = ["教育背景", "工作经历", "项目经历", "专业技能"];
+const choices = visibleTemplates.filter((t) => t.id !== "blank");
 
 /** An isolated demonstration: never mounts editable studios or writes résumé/draft storage. */
 export function ProductTour({
@@ -75,7 +81,6 @@ export function ProductTour({
   const dialog = useRef<HTMLDivElement>(null),
     close = useRef<HTMLButtonElement>(null);
   const sample = useMemo(() => initialResume(), []);
-  const choices = templates.filter((t) => t.id !== "blank");
   const selected = choices[(step === 2 ? tick : 0) % choices.length];
   const resume = useMemo(
     () => applyTemplate(sample, selected.id),
