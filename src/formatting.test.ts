@@ -110,6 +110,9 @@ describe("template defaults and CSS backups", () => {
       "noir",
       "reexam",
       "purplebar",
+      "grove",
+      "folio",
+      "harbor",
       "blank",
     ]);
     const first = initialResume();
