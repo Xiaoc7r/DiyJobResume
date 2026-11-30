@@ -1,5 +1,6 @@
 /* Keep layout and text intact; editable canvas paint replaces only template decoration. */
 .resume-paper.bound-template-art::before,
+.resume-paper.bound-template-art.template-folio .row-section::before,
 .resume-paper.bound-template-art .row-section::after,
 .resume-paper.bound-template-art .row-section .ink::before {
   visibility: hidden;

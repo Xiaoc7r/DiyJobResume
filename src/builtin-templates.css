@@ -136,3 +136,96 @@
 .template-noir .row-bullet:not(.continued)::before {
   content: "▪";
 }
+
+.template-grove .row-name,
+.template-folio .row-name,
+.template-harbor .row-name {
+  color: var(--accent);
+}
+
+.template-grove .row-section {
+  border-bottom-color: transparent;
+}
+.template-grove .row-section > .ink {
+  max-width: 100%;
+  padding-inline: 12px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--accent) 12%, white);
+}
+
+.template-folio .row-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom-color: transparent;
+}
+.template-folio .row-section > .ink {
+  min-width: 0;
+  text-align: center;
+}
+.template-folio .row-section::before,
+.template-folio .row-section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--accent) 42%, white);
+}
+
+.resume-paper.template-harbor::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(8px, var(--paper-margin-left, 42px));
+  background-color: var(--accent);
+  pointer-events: none;
+}
+.template-harbor .row-section {
+  padding-inline: 9px;
+  border-bottom-color: transparent;
+  background-color: color-mix(in srgb, var(--accent) 10%, white);
+}
+
+.mini-paper.mini-grove b {
+  width: fit-content;
+  max-width: 100%;
+  border: 0;
+  border-radius: 999px;
+  padding-inline: 5px;
+  background-color: color-mix(in srgb, var(--mini-accent) 12%, white);
+}
+.mini-paper.mini-folio b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  text-align: center;
+}
+.mini-paper.mini-folio b::before,
+.mini-paper.mini-folio b::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--mini-accent) 42%, white);
+}
+.mini-harbor {
+  position: relative;
+}
+.mini-harbor::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background-color: var(--mini-accent);
+}
+.mini-paper.mini-harbor b {
+  border: 0;
+  padding-inline: 3px;
+  background-color: color-mix(in srgb, var(--mini-accent) 10%, white);
+}
+.tour-mini-page.template-grove .row-section > .ink,
+.tour-mini-page.template-harbor .row-section {
+  padding-inline: 3px;
+}
+.tour-mini-page.template-folio .row-section {
+  gap: 3px;
+}

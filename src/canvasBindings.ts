@@ -359,6 +359,7 @@ async function capturePaintNode(
     w: number,
     h: number,
     fill: string,
+    radius = 0,
   ) => {
     if (w <= 0 || h <= 0 || clear(fill)) return;
     result.push(
@@ -370,6 +371,8 @@ async function capturePaintNode(
         top: y,
         width: w,
         height: h,
+        rx: radius,
+        ry: radius,
         fill: paintColor(fill),
         strokeWidth: 0,
         originX: "left",
@@ -450,19 +453,28 @@ async function capturePaintNode(
     }
     return result;
   }
-  if (page === 0) {
-    const top = getComputedStyle(paper, "::before");
-    if (top.content !== "none" && top.content !== "normal")
+  const hasPageRail = doc.template === "harbor";
+  if (page === 0 || hasPageRail) {
+    const decoration = getComputedStyle(paper, "::before");
+    if (decoration.content !== "none" && decoration.content !== "normal") {
+      const width = parseFloat(decoration.width);
       rect(
-        "header",
-        "页首横幅",
-        parseFloat(top.left) || 0,
-        parseFloat(top.top) || 0,
-        parseFloat(top.width) || parseFloat(paper.style.width),
-        parseFloat(top.height) || 0,
-        top.backgroundColor,
+        hasPageRail ? "rail" : "header",
+        hasPageRail ? "页边色带" : "页首横幅",
+        parseFloat(decoration.left) || 0,
+        parseFloat(decoration.top) || 0,
+        Number.isFinite(width) ? width : parseFloat(paper.style.width),
+        parseFloat(decoration.height) || 0,
+        decoration.backgroundColor,
       );
+    }
   }
+  const titleRules =
+    doc.template === "folio"
+      ? ["before", "after"]
+      : doc.template === "academic" || doc.template === "reexam"
+        ? ["after"]
+        : [];
   for (const [i, outer] of rows.entries()) {
     const row = outer.querySelector<HTMLElement>(".row-section")!,
       ink = row.querySelector<HTMLElement>(".ink")!,
@@ -528,29 +540,34 @@ async function capturePaintNode(
           ir.w,
           ir.h,
           is.backgroundColor,
+          doc.template === "grove"
+            ? Math.min(
+                ir.w / 2,
+                ir.h / 2,
+                parseFloat(is.borderTopLeftRadius) || 0,
+              )
+            : 0,
         );
     }
-    const after = getComputedStyle(row, "::after"),
-      width = parseFloat(after.width),
-      height = parseFloat(after.height);
-    if (
-      (doc.template === "academic" || doc.template === "reexam") &&
-      Number.isFinite(width) &&
-      height > 0 &&
-      !clear(after.backgroundColor)
-    )
+    for (const side of titleRules) {
+      const rule = getComputedStyle(row, `::${side}`);
+      const width = parseFloat(rule.width);
+      const height = parseFloat(rule.height);
+      if (!Number.isFinite(width) || !(height > 0)) continue;
+      const centerY =
+        doc.template === "folio"
+          ? ir.y + ir.h / 2
+          : r.y + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2;
       rect(
-        `${i}_after`,
+        `${i}_${side}`,
         `${name} · 延伸线`,
-        r.x + r.w - width,
-        r.y +
-          parseFloat(s.paddingTop) +
-          parseFloat(s.lineHeight) / 2 -
-          height / 2,
+        side === "before" ? r.x : r.x + r.w - width,
+        centerY - height / 2,
         width,
         height,
-        after.backgroundColor,
+        rule.backgroundColor,
       );
+    }
     const before = getComputedStyle(ink, "::before");
     let mask = before.maskImage.match(/^url\((.*)\)$/)?.[1];
     if (mask?.startsWith('"') || mask?.startsWith("'"))

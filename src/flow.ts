@@ -31,6 +31,9 @@ export type Template =
   | "noir"
   | "reexam"
   | "purplebar"
+  | "grove"
+  | "folio"
+  | "harbor"
   | "blank";
 export interface Line {
   id: string;
@@ -149,6 +152,24 @@ export const templates: {
     name: "紫横",
     desc: "紫色横幅 · 细线分区 · 鲜明有序",
     color: "#6554d9",
+  },
+  {
+    id: "grove",
+    name: "松墨",
+    desc: "松绿色圆角标题 · 清爽留白",
+    color: "#255846",
+  },
+  {
+    id: "folio",
+    name: "铜页",
+    desc: "暖铜居中标题 · 两侧细线",
+    color: "#894a31",
+  },
+  {
+    id: "harbor",
+    name: "深港",
+    desc: "藏蓝页边 · 整行浅蓝标题带",
+    color: "#263e5b",
   },
   {
     id: "blank",

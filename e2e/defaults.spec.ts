@@ -10,6 +10,9 @@ const names = [
   "黑调",
   "复试",
   "紫横",
+  "松墨",
+  "铜页",
+  "深港",
 ];
 const geometry = async (page: import("@playwright/test").Page) =>
   page.locator(".resume-paper").evaluateAll((papers) =>
@@ -38,7 +41,7 @@ const saved = async (page: import("@playwright/test").Page) => {
   });
 };
 
-test("the QAQ example keeps its extended paper and six elements through all nine templates and modes", async ({
+test("the QAQ example keeps its extended paper and six elements through all styled templates and modes", async ({
   page,
 }) => {
   await page.goto("/");
@@ -108,6 +111,20 @@ test("the QAQ example keeps its extended paper and six elements through all nine
       "视频.png",
     ]);
     expect(await geometry(page), name).toEqual(originalGeometry);
+    if (name === "松墨")
+      await expect(
+        page.locator(
+          '.free-back-scene [id^="paint_grove_"] rect[rx]:not([rx="0"])',
+        ),
+      ).toHaveCount(4);
+    if (name === "铜页")
+      await expect(
+        page.locator(".free-art-name").filter({ hasText: "教育背景 · 延伸线" }),
+      ).toHaveCount(2);
+    if (name === "深港")
+      await expect(
+        page.locator(".free-art-name").filter({ hasText: "页边色带" }),
+      ).toHaveCount(1);
     await page.getByRole("tab", { name: "Markdown", exact: true }).click();
     expect(await geometry(page), name).toEqual(originalGeometry);
     await page.getByRole("tab", { name: "简单编辑", exact: true }).click();

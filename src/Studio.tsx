@@ -1412,6 +1412,7 @@ export default function Studio() {
   const resumeStyle = {
     "--accent": view.settings.accent,
     "--ink": view.settings.color,
+    "--paper-margin-left": view.settings.left + "px",
     "--header-contact-height": headerContactHeight + "px",
     "--body-align": view.settings.justify ? "justify" : "start",
     "--header-align":
