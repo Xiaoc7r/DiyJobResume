@@ -354,6 +354,7 @@ test("all six templates preserve source text metrics while template paint become
 test("source, local logo and shapes are included in both image exports", async ({
   page,
 }, testInfo) => {
+  await page.getByLabel("简历名称").fill("我的简历投递版");
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await page.getByRole("button", { name: "插入邮箱图标", exact: true }).click();
   await page.getByRole("button", { name: "矩形", exact: true }).click();
@@ -374,6 +375,9 @@ test("source, local logo and shapes are included in both image exports", async (
       .getByRole("button", { name: `本页 ${format}`, exact: true })
       .click();
     const download = await pending;
+    expect(download.suggestedFilename()).toBe(
+      `我的简历投递版.${format.toLowerCase()}`,
+    );
     const output = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(output);
     const fs = await import("node:fs/promises");
@@ -452,6 +456,8 @@ test("mobile users can enter free mode, add an icon and return with source intac
 test("PDF printing contains the original editable text plus decoration layers", async ({
   page,
 }, testInfo) => {
+  const name = await page.getByLabel("简历名称").inputValue();
+  const title = await page.title();
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await page.getByRole("button", { name: "插入邮箱图标", exact: true }).click();
   await page.evaluate(() => {
@@ -466,6 +472,7 @@ test("PDF printing contains the original editable text plus decoration layers", 
   await expect
     .poll(() => page.evaluate(() => (window as any).__printReady))
     .toBe(true);
+  expect(await page.title()).toBe(name);
   await expect(page.locator(".free-print .row-name")).toHaveText("炒肉多");
   await expect(
     page.locator(".free-print code").filter({ hasText: "985" }),
@@ -480,6 +487,8 @@ test("PDF printing contains the original editable text plus decoration layers", 
   });
   expect(pdf.toString("latin1")).toContain("/Type /Font");
   expect(pdf.toString("latin1")).toContain("/ToUnicode");
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  expect(await page.title()).toBe(title);
 });
 
 test("upgrading a previous free draft keeps an accessible editable archive", async ({

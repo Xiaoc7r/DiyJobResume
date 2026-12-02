@@ -7,6 +7,8 @@ export function NumericInput({
   min = 0,
   max = 150,
   step = 1,
+  disabled = false,
+  precision = 2,
   label,
 }: {
   value: number;
@@ -14,24 +16,45 @@ export function NumericInput({
   min?: number;
   max?: number;
   step?: number;
+  disabled?: boolean;
+  precision?: number;
   label: string;
 }) {
-  const [draft, setDraft] = useState(String(value)),
+  const display = (n: number) => String(Number(n.toFixed(precision)));
+  const [draft, setDraft] = useState(display(value)),
     editing = useRef(false),
+    original = useRef(value),
+    cancel = useRef(false),
     emitted = useRef(value);
   useEffect(() => {
-    if (!editing.current || value !== emitted.current) setDraft(String(value));
+    if (!editing.current || Math.abs(value - emitted.current) > 1e-8) {
+      setDraft(String(Number(value.toFixed(precision))));
+      original.current = value;
+    }
     emitted.current = value;
-  }, [value]);
+  }, [value, precision]);
+  const send = (next: number) => {
+    if (Math.abs(next - emitted.current) < 1e-8) return;
+    emitted.current = next;
+    onChange(next);
+  };
   const finish = () => {
     editing.current = false;
-    const n = draft.trim() === "" ? value : Number(draft);
-    const next = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : value;
-    setDraft(String(next));
-    if (next !== value) {
-      emitted.current = next;
-      onChange(next);
+    if (cancel.current) {
+      cancel.current = false;
+      setDraft(display(original.current));
+      send(original.current);
+      return;
     }
+    const n = draft.trim() === "" ? NaN : Number(draft);
+    if (!Number.isFinite(n)) {
+      setDraft(display(value));
+      return;
+    }
+    const next = Math.max(min, Math.min(max, n));
+    setDraft(display(next));
+    // Simply tabbing through a rounded display must not change the model.
+    if (next !== Number(display(value))) send(next);
   };
   return (
     <input
@@ -41,24 +64,39 @@ export function NumericInput({
       min={min}
       max={max}
       step={step}
-      onFocus={() => {
+      inputMode="decimal"
+      disabled={disabled}
+      onFocus={(e) => {
         editing.current = true;
+        original.current = value;
+        e.currentTarget.select();
       }}
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);
         const n = Number(text);
         if (text !== "" && Number.isFinite(n) && n >= min && n <= max) {
-          emitted.current = n;
-          onChange(n);
+          send(n);
         }
       }}
       onBlur={finish}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
-          setDraft(String(value));
+          e.preventDefault();
+          cancel.current = true;
           e.currentTarget.blur();
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const direction = e.key === "ArrowUp" ? 1 : -1;
+          const amount = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+          const next = Math.max(
+            min,
+            Math.min(max, Number(display(value + direction * amount))),
+          );
+          setDraft(display(next));
+          send(next);
         }
       }}
     />

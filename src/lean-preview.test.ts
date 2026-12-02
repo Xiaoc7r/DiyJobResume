@@ -143,6 +143,8 @@ describe("shared vector and detail preview", () => {
       background: "<svg><rect/></svg>",
       foreground: "<svg><path/></svg>",
     };
+    const size = { clientWidth: { value: 240 }, clientHeight: { value: 160 } };
+    Object.defineProperties(viewport, size);
     renderer.render(viewport, page, bounds, layers, read, [doc]);
     const first = viewport.querySelector("article"),
       image = viewport.querySelector("img");
@@ -157,7 +159,14 @@ describe("shared vector and detail preview", () => {
     renderer.render(viewport, page, bounds, layers, read, [{}]);
     expect(viewport.querySelector("article")!.textContent).toBe("已修改");
     const other = document.createElement("div");
+    Object.defineProperties(other, size);
     renderer.render(other, page, bounds, layers, read, [doc]);
     expect(other.querySelector("article")).toBeTruthy();
+    renderer.render(other, page, { ...bounds, width: 720 }, layers, read, [
+      doc,
+    ]);
+    expect(Number(other.dataset.scale) * 720).toBeCloseTo(216);
+    renderer.render(other, page, bounds, layers, read, [doc], 3);
+    expect(other.dataset.scale).toBe("3");
   });
 });

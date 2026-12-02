@@ -114,6 +114,9 @@ describe("template defaults and CSS backups", () => {
       "black",
       "academic",
       "blank",
+      "stamp",
+      "prism",
+      "moon",
     ]);
     const first = initialResume();
     for (const t of templates.filter((t) => t.id !== "blank")) {

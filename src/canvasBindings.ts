@@ -2,6 +2,7 @@ import {
   Circle,
   FabricImage,
   FabricObject,
+  Gradient,
   Group,
   Polygon,
   Rect,
@@ -358,10 +359,10 @@ async function capturePaintNode(
     y: number,
     w: number,
     h: number,
-    fill: string,
+    fill: string | Gradient<"linear">,
     radius = 0,
   ) => {
-    if (w <= 0 || h <= 0 || clear(fill)) return;
+    if (w <= 0 || h <= 0 || (typeof fill === "string" && clear(fill))) return;
     result.push(
       new Rect({
         id: `paint_${key}_${page}_${id}`,
@@ -373,7 +374,7 @@ async function capturePaintNode(
         height: h,
         rx: radius,
         ry: radius,
-        fill: paintColor(fill),
+        fill: typeof fill === "string" ? paintColor(fill) : fill,
         strokeWidth: 0,
         originX: "left",
         originY: "top",
@@ -460,17 +461,22 @@ async function capturePaintNode(
       const width = parseFloat(decoration.width);
       rect(
         hasPageRail ? "rail" : "header",
-        hasPageRail ? "页边色带" : "页首横幅",
+        hasPageRail
+          ? "页边色带"
+          : doc.template === "moon"
+            ? "页角圆印"
+            : "页首横幅",
         parseFloat(decoration.left) || 0,
         parseFloat(decoration.top) || 0,
         Number.isFinite(width) ? width : parseFloat(paper.style.width),
         parseFloat(decoration.height) || 0,
         decoration.backgroundColor,
+        doc.template === "moon" ? width / 2 : 0,
       );
     }
   }
   const titleRules =
-    doc.template === "folio"
+    doc.template === "folio" || doc.template === "stamp"
       ? ["before", "after"]
       : doc.template === "academic" || doc.template === "reexam"
         ? ["after"]
@@ -484,6 +490,89 @@ async function capturePaintNode(
       is = getComputedStyle(ink);
     const name = ink.dataset.title || ink.textContent || "板块";
     rect(`${i}_fill`, `${name} · 底色`, r.x, r.y, r.w, r.h, s.backgroundColor);
+    if (doc.template === "teal" && s.backgroundImage !== "none") {
+      const gradient = new Gradient({
+        type: "linear",
+        gradientUnits: "percentage",
+        coords: { x1: 0, y1: 0, x2: 1, y2: 0 },
+        colorStops: [
+          {
+            offset: 0,
+            color: paintColor(`color-mix(in srgb, ${s.color} 7%, white)`),
+          },
+          { offset: 1, color: "#ffffff" },
+        ],
+      });
+      rect(`${i}_wash`, `${name} · 渐变`, r.x, r.y, r.w, r.h, gradient);
+    }
+    if (
+      (doc.template === "teal" || doc.template === "violet") &&
+      s.boxShadow !== "none"
+    )
+      rect(
+        `${i}_stripe`,
+        `${name} · 侧线`,
+        r.x,
+        r.y,
+        doc.template === "teal" ? 3 : 4,
+        r.h,
+        s.color,
+      );
+    if (doc.template === "prism") {
+      const band = getComputedStyle(row, "::before");
+      if (!clear(band.backgroundColor))
+        result.push(
+          new Polygon(
+            [
+              { x: 0, y: 0 },
+              { x: r.w, y: 0 },
+              { x: Math.max(0, r.w - 24), y: r.h },
+              { x: 0, y: r.h },
+            ],
+            {
+              ...{
+                id: `paint_${key}_${page}_${i}_band`,
+                label: `${name} · 斜切色带`,
+              },
+              left: r.x,
+              top: r.y,
+              fill: paintColor(band.backgroundColor),
+              strokeWidth: 0,
+              originX: "left",
+              originY: "top",
+            },
+          ),
+        );
+    }
+    if (doc.template === "ribbon") {
+      const shadow = getComputedStyle(row, "::after");
+      // Percent heights can be returned unresolved by pseudo-element styles.
+      const h = shadow.height.endsWith("%")
+        ? ((r.h - parseFloat(s.borderBottomWidth)) *
+            parseFloat(shadow.height)) /
+          100
+        : parseFloat(shadow.height);
+      const w = parseFloat(shadow.width);
+      if (w > 0 && h > 0 && !clear(shadow.backgroundColor))
+        result.push(
+          new Rect({
+            id: `paint_${key}_${page}_${i}_shadow`,
+            label: `${name} · 标签底衬`,
+            left:
+              r.x +
+              (parseFloat(shadow.left) || 0) -
+              (h * Math.tan(Math.PI / 18)) / 2,
+            top: r.y + r.h - parseFloat(s.borderBottomWidth) - h,
+            width: w,
+            height: h,
+            skewX: 10,
+            fill: paintColor(shadow.backgroundColor),
+            strokeWidth: 0,
+            originX: "left",
+            originY: "top",
+          }),
+        );
+    }
     let bottom = parseFloat(s.borderBottomWidth);
     if (doc.template === "noir") bottom = 2.5;
     rect(
@@ -555,12 +644,14 @@ async function capturePaintNode(
       const height = parseFloat(rule.height);
       if (!Number.isFinite(width) || !(height > 0)) continue;
       const centerY =
-        doc.template === "folio"
+        doc.template === "folio" || doc.template === "stamp"
           ? ir.y + ir.h / 2
           : r.y + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2;
       rect(
         `${i}_${side}`,
-        `${name} · 延伸线`,
+        doc.template === "stamp" && side === "after"
+          ? `${name} · 印记`
+          : `${name} · 延伸线`,
         side === "before" ? r.x : r.x + r.w - width,
         centerY - height / 2,
         width,
@@ -572,7 +663,7 @@ async function capturePaintNode(
     let mask = before.maskImage.match(/^url\((.*)\)$/)?.[1];
     if (mask?.startsWith('"') || mask?.startsWith("'"))
       mask = mask.slice(1, -1);
-    if (mask) {
+    if (mask?.startsWith("data:image/svg+xml,")) {
       const svg = decodeURIComponent(
         mask.slice(mask.indexOf(",") + 1),
       ).replaceAll("black", paintColor(before.backgroundColor));

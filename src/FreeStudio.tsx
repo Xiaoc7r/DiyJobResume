@@ -89,6 +89,7 @@ import {
   makeCanvasShape,
 } from "./workshopShapes";
 import { NumericInput } from "./interaction";
+import { exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
 import { PreviewZoom } from "./PreviewZoom";
 import { cloneSceneObjects } from "./freeScene";
@@ -332,6 +333,7 @@ export default function FreeStudio({
   const frontLayer = useRef<HTMLDivElement>(null);
   const backLayer = useRef<HTMLDivElement>(null);
   const detailPreview = useRef<HTMLDivElement>(null);
+  const [detailZoom, setDetailZoom] = useState(0);
   const updateDetailPreview = useRef<() => void>(() => {});
   const [sourceSelection, setSourceSelection] =
     useState<SourceSelection | null>(null);
@@ -403,13 +405,7 @@ export default function FreeStudio({
     const c = scene.current,
       viewport = detailPreview.current;
     const selected = c?.getActiveObject();
-    if (
-      !c ||
-      !viewport ||
-      !selected ||
-      !viewport.parentElement?.hasAttribute("open")
-    )
-      return;
+    if (!c || !viewport || !selected) return;
     detailRenderer.current ??= new DetailRenderer();
     detailRenderer.current.render(
       viewport,
@@ -432,11 +428,20 @@ export default function FreeStudio({
         activePage.current,
         sourcePageCount,
       ],
+      detailZoom,
     );
   };
   useEffect(() => {
+    const viewport = detailPreview.current;
+    if (!viewport || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => updateDetailPreview.current());
+    observer.observe(viewport);
+    scene.current?.requestRenderAll();
+    return () => observer.disconnect();
+  }, [selection.length > 0, rightOpen, mobilePanel]);
+  useEffect(() => {
     updateDetailPreview.current();
-  }, [selection, zoom, doc]);
+  }, [selection, zoom, detailZoom, doc]);
   const reflect = () => {
     const active = scene.current?.getActiveObject();
     if (active) configureCanvasControls(active);
@@ -502,6 +507,9 @@ export default function FreeStudio({
     loading.current = true;
     setBusy(true);
     c.discardActiveObject();
+    setSourceSelection(null);
+    activePage.current = index;
+    setPageIndex(index);
     try {
       const p = model.current.pages[index];
       await c.loadFromJSON(p.canvas, undefined, { signal: controller.signal });
@@ -517,7 +525,10 @@ export default function FreeStudio({
         o.set({ ...base });
         o.setCoords();
       });
-      if (flowBase && !workshop)
+      if (flowBase && !workshop) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (!alive.current || controller.signal.aborted || scene.current !== c)
+          return;
         await bindings.current.install(
           c,
           docRef.current,
@@ -527,11 +538,11 @@ export default function FreeStudio({
             null,
           base,
         );
+      }
       if (!alive.current || controller.signal.aborted || scene.current !== c)
         return;
       c.getObjects().forEach(configureCanvasControls);
-      activePage.current = index;
-      setPageIndex(index);
+      layerCache.current.invalidate();
       setSelection([]);
       c.requestRenderAll();
     } catch {
@@ -573,6 +584,33 @@ export default function FreeStudio({
     c.getObjects().forEach((o) => o.setCoords());
     c.requestRenderAll();
     commit();
+  };
+  const selectObject = (object: Item) => {
+    const c = scene.current;
+    if (!c || loading.current) return;
+    c.discardActiveObject();
+    c.setActiveObject(object);
+    c.requestRenderAll();
+    reflect();
+    const paper = host.current?.getBoundingClientRect();
+    const viewport = scroll.current?.getBoundingClientRect();
+    if (paper && viewport) {
+      const b = object.getBoundingRect();
+      const scale = zoomRef.current;
+      const x = paper.left + b.left * scale;
+      const y = paper.top + b.top * scale;
+      const w = b.width * scale;
+      const h = b.height * scale;
+      scroll.current?.scrollBy(
+        x > viewport.right || x + w < viewport.left
+          ? x + w / 2 - (viewport.left + viewport.width / 2)
+          : 0,
+        y > viewport.bottom || y + h < viewport.top
+          ? y + h / 2 - (viewport.top + viewport.height / 2)
+          : 0,
+      );
+    }
+    setMobilePanel("properties");
   };
   const add = (items: Item[], label: string, group = false) => {
     withScene((c) => {
@@ -1048,27 +1086,32 @@ export default function FreeStudio({
   const makeSvg = async (p: FreePage) =>
     (await import("./freeScene")).sceneSvg(p);
   const exportImage = async (format: "png" | "svg") => {
-    if (exportInFlight.current) return;
+    if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
-    commit();
     setBusy(true);
     try {
+      commit();
+      const data = model.current;
+      const index = activePage.current;
+      const sourceDoc = { ...docRef.current, freeform: data };
+      const filename = exportFilename(
+        sourceDoc.name,
+        format,
+        data.pages.length > 1 ? index : undefined,
+      );
+      const exportPage = cloneData(
+        pageWithTemplateArt(sourceDoc, data.pages[index], index)!,
+      );
       let url: string;
       if (flowBase) {
-        const p = pageWithTemplateArt(
-          docRef.current,
-          cloneData(model.current.pages[activePage.current]),
-          activePage.current,
-        )!;
+        const p = exportPage;
         const { sceneSvg } = await import("./freeScene");
         const layers = {
           background: await sceneSvg(p, "background"),
           foreground: await sceneSvg(p, "foreground"),
         };
         flushSync(() =>
-          setPrintPages([
-            { svg: "", page: p, layers, sourceIndex: activePage.current },
-          ]),
+          setPrintPages([{ svg: "", page: p, layers, sourceIndex: index }]),
         );
         const root = flowRoot.current!;
         root.style.cssText =
@@ -1080,17 +1123,17 @@ export default function FreeStudio({
         if (!paper) throw new Error("原稿尚未准备好");
         url = await (await import("./domExport")).exportPaper(paper, format);
       } else if (format === "svg") {
-        const svg = await makeSvg(page);
-        download(`${doc.name}-第${pageIndex + 1}页.svg`, svg, "image/svg+xml");
+        const svg = await makeSvg(exportPage);
+        download(filename, svg, "image/svg+xml");
         return;
       } else {
         const c = new StaticCanvas(undefined, {
-          width: page.width,
-          height: page.height,
+          width: exportPage.width,
+          height: exportPage.height,
         });
         try {
-          await c.loadFromJSON(page.canvas);
-          c.backgroundColor = page.background;
+          await c.loadFromJSON(exportPage.canvas);
+          c.backgroundColor = exportPage.background;
           url = c.toDataURL({ format: "png", multiplier: 2 });
         } finally {
           await c.dispose();
@@ -1098,7 +1141,7 @@ export default function FreeStudio({
       }
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${doc.name}-第${pageIndex + 1}页.${format}`;
+      a.download = filename;
       a.click();
     } catch {
       setError("导出失败，请下载可编辑备份后重试。");
@@ -1135,11 +1178,15 @@ export default function FreeStudio({
   const print = async () => {
     if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
-    commit();
-    const exportPages = cloneData(model.current.pages);
     setBusy(true);
     setError("");
     try {
+      commit();
+      const data = model.current;
+      const sourceDoc = { ...docRef.current, freeform: data };
+      const exportPages = cloneData(
+        data.pages.map((p, i) => pageWithTemplateArt(sourceDoc, p, i)!),
+      );
       await document.fonts.ready;
       const result: {
         svg: string;
@@ -1147,8 +1194,7 @@ export default function FreeStudio({
         layers?: LayerSvg;
         sourceIndex?: number;
       }[] = [];
-      for (const [index, raw] of exportPages.entries()) {
-        const p = pageWithTemplateArt(docRef.current, raw, index)!;
+      for (const p of exportPages) {
         result.push({
           svg: flowBase ? "" : await makeSvg(p),
           page: cloneData(p),
@@ -1174,7 +1220,7 @@ export default function FreeStudio({
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
-      if (alive.current) window.print();
+      if (alive.current) printResume(sourceDoc.name);
     } catch {
       setError("导出准备失败，请下载可编辑备份后重试。");
     } finally {
@@ -1245,10 +1291,7 @@ export default function FreeStudio({
       hidden.forEach((o) => {
         o.visible = true;
       });
-      if (
-        flowBase ||
-        detailPreview.current?.parentElement?.hasAttribute("open")
-      ) {
+      if (flowBase || detailPreview.current) {
         const p = model.current.pages[activePage.current];
         renderedLayers.current = layerCache.current.read(c.getObjects(), p);
       }
@@ -1433,8 +1476,10 @@ export default function FreeStudio({
         )
         .then(() => {
           if (alive.current) {
+            layerCache.current.invalidate();
             c.getObjects().forEach(configureCanvasControls);
             reflect();
+            c.requestRenderAll();
           }
         })
         .catch(() => setError("模板装饰未能更新，可切换模式后重试。"));
@@ -1598,7 +1643,7 @@ export default function FreeStudio({
         c.discardActiveObject();
         c.setActiveObject(
           new ActiveSelection(
-            c.getObjects().filter((o) => o.selectable),
+            c.getObjects().filter((o) => o.selectable && o.visible),
             { canvas: c },
           ),
         );
@@ -1611,6 +1656,7 @@ export default function FreeStudio({
         return;
       }
       if (e.key === "Delete" || e.key === "Backspace") {
+        if (!scene.current?.getActiveObject()) return;
         e.preventDefault();
         remove();
       }
@@ -1619,11 +1665,14 @@ export default function FreeStudio({
         scene.current?.requestRenderAll();
         setConfirm(null);
         setHelp(false);
+        setSourceSelection(null);
         reflect();
       }
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        const active = scene.current?.getActiveObject();
+        if (!active || active.lockMovementX) return;
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
         withScene((c) => {
           const o = c.getActiveObject();
           if (!o || o.lockMovementX) return;
@@ -1928,13 +1977,7 @@ export default function FreeStudio({
                       >
                         <button
                           className="free-object-name"
-                          onClick={() => {
-                            scene.current?.discardActiveObject();
-                            scene.current?.setActiveObject(o);
-                            scene.current?.requestRenderAll();
-                            reflect();
-                            setMobilePanel("properties");
-                          }}
+                          onClick={() => selectObject(o)}
                         >
                           {isText(o) ? (
                             <Type size={14} />
@@ -2011,13 +2054,7 @@ export default function FreeStudio({
                           >
                             <button
                               className="free-art-name"
-                              onClick={() => {
-                                scene.current?.discardActiveObject();
-                                scene.current?.setActiveObject(o);
-                                scene.current?.requestRenderAll();
-                                reflect();
-                                setMobilePanel("properties");
-                              }}
+                              onClick={() => selectObject(o)}
                             >
                               <Shapes size={14} />
                               <span>{o.label || "模板装饰"}</span>
@@ -2306,7 +2343,10 @@ export default function FreeStudio({
                 const row = (e.target as HTMLElement).closest<HTMLElement>(
                   "[data-line]",
                 );
-                if (!row) return;
+                if (!row) {
+                  setSourceSelection(null);
+                  return;
+                }
                 const tag = (e.target as HTMLElement).closest<HTMLElement>(
                   "code[data-free-tag]",
                 );
@@ -2393,24 +2433,29 @@ export default function FreeStudio({
                 </label>
               )}
               {!workshop && selection.length > 0 && (
-                <details
-                  className="free-detail-preview"
-                  open
-                  onToggle={() => {
-                    scene.current?.requestRenderAll();
-                    updateDetailPreview.current();
-                  }}
-                >
-                  <summary>
-                    局部预览 <span>2× · 无选框</span>
-                  </summary>
+                <div className="free-detail-preview">
+                  <div className="free-detail-heading">
+                    <h3>局部预览</h3>
+                    <select
+                      aria-label="局部预览倍率"
+                      value={detailZoom}
+                      onChange={(e) => setDetailZoom(Number(e.target.value))}
+                    >
+                      <option value={0}>自动适配</option>
+                      {[0.5, 1, 2, 3, 4, 6, 8].map((scale) => (
+                        <option key={scale} value={scale}>
+                          {scale}×
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div
                     ref={detailPreview}
                     className="free-detail-viewport"
                     aria-hidden="true"
                     inert
                   />
-                </details>
+                </div>
               )}
               {sourceSelection && flowBase && !workshop ? (
                 <SourceInspector
@@ -2459,19 +2504,30 @@ export default function FreeStudio({
                                 ][i]
                               }
                               value={
-                                Math.round(
-                                  (key === "width"
-                                    ? one.getScaledWidth()
-                                    : key === "height"
-                                      ? one.getScaledHeight()
-                                      : one[key]) * 10,
-                                ) / 10
+                                key === "width"
+                                  ? one.getScaledWidth()
+                                  : key === "height"
+                                    ? one.getScaledHeight()
+                                    : one[key]
                               }
                               min={
-                                key === "width" || key === "height" ? 1 : -5000
+                                key === "width" || key === "height"
+                                  ? 0.01
+                                  : -5000
                               }
                               max={5000}
                               step={1}
+                              disabled={
+                                key === "angle"
+                                  ? one.lockRotation
+                                  : key === "width"
+                                    ? one.lockScalingX
+                                    : key === "height"
+                                      ? one.lockScalingY
+                                      : key === "left"
+                                        ? one.lockMovementX
+                                        : one.lockMovementY
+                              }
                               onChange={(n) =>
                                 withScene(() => {
                                   if (key === "width" || key === "height")
@@ -3178,7 +3234,7 @@ export default function FreeStudio({
                         onClick={() => {
                           commit();
                           download(
-                            doc.name + ".json",
+                            exportFilename(doc.name, "json"),
                             JSON.stringify(
                               { ...doc, freeform: snapshot() },
                               null,
@@ -3202,7 +3258,7 @@ export default function FreeStudio({
                         onClick={() => {
                           commit();
                           download(
-                            doc.name + "-自由稿文字.txt",
+                            exportFilename(doc.name, "txt"),
                             (flowBase
                               ? doc.lines.map((l) => l.text).join("\n") + "\n"
                               : "") + freeText(snapshot()),
