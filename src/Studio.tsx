@@ -67,6 +67,7 @@ import { STARTER_PAGE } from "./starter";
 import { rowMeasurements } from "./paperLayout";
 import { useAppearance } from "./useAppearance";
 import { NumberField } from "./NumberField";
+import { exportFilename, printResume } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
 import { headerLines, lineDesignResolver } from "./templateStyle";
@@ -1982,6 +1983,14 @@ export default function Studio() {
       <article
         className={`resume-paper template-${view.template} ${view.templateStyle ? "has-template-art" : ""} ${view.templateStyle?.regions ? "has-region-template" : ""} ${options.hideDecorations || view.freeform?.templateArt?.[templateKey(view)]?.[page] != null ? "bound-template-art" : ""}`}
         data-page={page}
+        onMouseLeave={
+          mode === "free"
+            ? undefined
+            : () => {
+                setSelected("");
+                setHoverGroup("");
+              }
+        }
         style={{
           ...resumeStyle,
           ...templateArt.style,
@@ -2298,7 +2307,7 @@ export default function Studio() {
         <a className="brand" href="./">
           <FileText size={23} />
           <span>
-            DiyJobResume<small>让简历回归本源</small>
+            DiyJobResume<small>在线简历编辑器</small>
           </span>
         </a>
         <div className="doc-switch">
@@ -2477,7 +2486,7 @@ export default function Studio() {
                   onClick={() => {
                     freeApi.current?.flush();
                     saveFile(
-                      doc.name + ".json",
+                      exportFilename(doc.name, "json"),
                       JSON.stringify(ref.current, null, 2),
                       "application/json",
                     );
@@ -2489,7 +2498,11 @@ export default function Studio() {
                 </button>
                 <button
                   onClick={() => {
-                    saveFile(doc.name + "-板块稿.md", source, "text/markdown");
+                    saveFile(
+                      exportFilename(doc.name, "md"),
+                      source,
+                      "text/markdown",
+                    );
                     setFileMenu(false);
                   }}
                 >
@@ -2528,10 +2541,17 @@ export default function Studio() {
                 if (ref.current.freeform?.base === "flow") {
                   const { sceneSvg } = await import("./freeScene");
                   await Promise.all(
-                    ref.current.freeform.pages.flatMap((p) => [
-                      sceneSvg(p, "background"),
-                      sceneSvg(p, "foreground"),
-                    ]),
+                    ref.current.freeform.pages.flatMap((p, index) => {
+                      const decorated = pageWithTemplateArt(
+                        ref.current,
+                        p,
+                        index,
+                      )!;
+                      return [
+                        sceneSvg(decorated, "background"),
+                        sceneSvg(decorated, "foreground"),
+                      ];
+                    }),
                   );
                 }
                 let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -2557,7 +2577,7 @@ export default function Studio() {
                       "字体仍在加载，导出效果可能与最终排版不同。可稍后重试。",
                   });
                 if (issues.length) setExportIssues(issues);
-                else window.print();
+                else printResume(ref.current.name);
               } finally {
                 exportLock.current = false;
                 setExportBusy(false);
@@ -2926,7 +2946,10 @@ export default function Studio() {
                 );
                 setHoverGroup(row ? sectionStart(row.dataset.line!) : "");
               }}
-              onMouseLeave={() => setHoverGroup("")}
+              onMouseLeave={() => {
+                setHoverGroup("");
+                setSelected("");
+              }}
               onScroll={() => {
                 if (!caretMark.current) return;
                 hideCaretMark();
@@ -2938,9 +2961,16 @@ export default function Studio() {
               }}
               className="paper-workspace"
               onClick={(e) => {
-                if (e.target === e.currentTarget) {
+                if (
+                  !(e.target as Element).closest(
+                    ".paper-row, .floating-picture",
+                  )
+                ) {
+                  setSelected("");
                   setArmed("");
                   setPicSelection("");
+                  setHoverGroup("");
+                  hideCaretMark();
                 }
               }}
             >
@@ -3418,7 +3448,7 @@ export default function Studio() {
           onContinue={() => {
             setExportIssues(null);
             requestAnimationFrame(() =>
-              requestAnimationFrame(() => window.print()),
+              requestAnimationFrame(() => printResume(ref.current.name)),
             );
           }}
         />

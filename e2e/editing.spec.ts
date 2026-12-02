@@ -1,4 +1,21 @@
 import { test, expect } from "@playwright/test";
+
+test("a paper selection clears on its blank area and when the pointer leaves", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const paper = page.locator(".paper-workspace .resume-paper").first();
+  const row = paper.locator(".row-name");
+  const selected = paper.locator(".paper-row.selected");
+  await row.click();
+  await expect(selected.first()).toBeVisible();
+  await paper.click({ position: { x: 5, y: 5 } });
+  await expect(selected).toHaveCount(0);
+  await row.click();
+  await expect(selected.first()).toBeVisible();
+  await page.getByRole("banner").hover();
+  await expect(selected).toHaveCount(0);
+});
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
@@ -130,7 +147,7 @@ test("default sample keeps the supplied extended paper, crest and six canvas ele
 }, testInfo) => {
   await expect(
     page.getByRole("link", {
-      name: "DiyJobResume 让简历回归本源",
+      name: "DiyJobResume 在线简历编辑器",
       exact: true,
     }),
   ).toBeVisible();

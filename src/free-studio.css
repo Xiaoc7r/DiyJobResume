@@ -649,15 +649,17 @@
 .free-detail-preview {
   margin-bottom: 16px;
 }
-.free-detail-preview summary {
-  cursor: pointer;
+.free-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
   font-size: 13px;
-  padding-block: 4px 10px;
 }
-.free-detail-preview summary span {
-  float: right;
-  font-size: 11px;
-  color: #786c62;
+.free-detail-heading h3 {
+  margin: 0;
+  font-size: inherit;
 }
 .free-detail-viewport {
   position: relative;
@@ -667,9 +669,10 @@
   border: 1px solid #ded8d1;
   pointer-events: none;
 }
-.free-detail-viewport .resume-paper {
+.free-detail-viewport .resume-paper.detail-source {
   position: absolute;
   inset: 0;
+  background: transparent !important;
 }
 .free-detail-viewport .ink,
 .free-detail-viewport .paper-row {

@@ -229,3 +229,120 @@
 .tour-mini-page.template-folio .row-section {
   gap: 3px;
 }
+
+.template-stamp .row-section,
+.mini-paper.mini-stamp b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom-color: transparent;
+}
+.template-stamp .row-section::before,
+.mini-paper.mini-stamp b::before {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--accent, var(--mini-accent)) 38%, white);
+}
+.template-stamp .row-section::after,
+.mini-paper.mini-stamp b::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--accent, var(--mini-accent));
+}
+.mini-paper.mini-stamp b {
+  gap: 4px;
+}
+.mini-paper.mini-stamp b::after,
+.tour-mini-page.template-stamp .row-section::after {
+  width: 4px;
+  height: 4px;
+}
+
+.template-prism .row-section {
+  padding-inline: 11px;
+  border-bottom-color: transparent;
+}
+.template-prism .row-section::before,
+.mini-paper.mini-prism b::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent, var(--mini-accent)) 15%, white);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
+}
+.template-prism .row-section > .ink {
+  position: relative;
+}
+.mini-paper.mini-prism b {
+  position: relative;
+  isolation: isolate;
+  padding-inline: 4px;
+  border-bottom-color: transparent;
+}
+.mini-paper.mini-prism b::before {
+  z-index: -1;
+}
+
+.template-moon .row-section {
+  border-bottom-color: color-mix(in srgb, var(--accent) 27%, white);
+}
+.resume-paper.template-moon:is([data-page="0"], .tour-paper)::before {
+  content: "";
+  position: absolute;
+  left: calc(100% - 63px);
+  top: 22px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, var(--accent) 19%, white);
+  pointer-events: none;
+}
+.template-moon .row-section > .ink {
+  position: relative;
+  padding-inline-start: 22px;
+}
+.template-moon .row-section > .ink::before,
+.mini-paper.mini-moon b::before {
+  content: "";
+  background: var(--accent, var(--mini-accent));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M16 2a10 10 0 1 0 6 16A10 10 0 0 1 16 2Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.template-moon .row-section > .ink::before {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 14px;
+  height: 14px;
+}
+.mini-paper.mini-moon b::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+}
+.tour-mini-page.template-moon .row-section > .ink {
+  padding-inline-start: 8px;
+}
+.mini-paper.mini-moon {
+  position: relative;
+}
+.mini-paper.mini-moon::before {
+  content: "";
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, var(--mini-accent) 19%, white);
+}
+.tour-mini-page.template-moon .row-section > .ink::before {
+  top: 1px;
+  width: 5px;
+  height: 5px;
+}

@@ -34,7 +34,10 @@ export type Template =
   | "grove"
   | "folio"
   | "harbor"
-  | "blank";
+  | "blank"
+  | "stamp"
+  | "prism"
+  | "moon";
 export interface Line {
   id: string;
   kind: Kind;
@@ -170,6 +173,24 @@ export const templates: {
     name: "白板",
     desc: "不拘一格",
     color: "#171717",
+  },
+  {
+    id: "stamp",
+    name: "朱印",
+    desc: "别开生面",
+    color: "#a52f30",
+  },
+  {
+    id: "prism",
+    name: "折光",
+    desc: "别具一格",
+    color: "#413798",
+  },
+  {
+    id: "moon",
+    name: "月弧",
+    desc: "疏朗清逸",
+    color: "#825812",
   },
   // Existing drafts can still render the retired template.
   {

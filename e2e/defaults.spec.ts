@@ -13,6 +13,8 @@ const names = [
   "黑线",
   "紫图",
 ];
+const extraNames = ["朱印", "折光", "月弧"];
+const allNames = [...names, "白板", ...extraNames];
 const geometry = async (page: import("@playwright/test").Page) =>
   page.locator(".resume-paper").evaluateAll((papers) =>
     papers.map((paper) => {
@@ -53,9 +55,9 @@ test("the QAQ example keeps its extended paper and six elements through all styl
       .evaluateAll((cards) =>
         cards.map((card) => card.getAttribute("aria-label")),
       ),
-  ).toEqual([...names, "白板"].map((name) => `使用${name}模板`));
+  ).toEqual(allNames.map((name) => `使用${name}模板`));
   await expect(page.locator(".template-card-index")).toHaveText(
-    [...names, "白板"].map((_, index) => String(index + 1).padStart(2, "0")),
+    allNames.map((_, index) => String(index + 1).padStart(2, "0")),
   );
   const originalGeometry = await geometry(page),
     original = await saved(page);
@@ -64,7 +66,7 @@ test("the QAQ example keeps its extended paper and six elements through all styl
     height: 1165,
   });
   expect(original.freeform.pages[0].canvas.objects).toHaveLength(6);
-  for (const name of names) {
+  for (const name of [...names, ...extraNames]) {
     await page
       .getByRole("button", { name: `使用${name}模板`, exact: true })
       .click();

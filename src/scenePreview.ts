@@ -76,9 +76,19 @@ export class DetailRenderer {
     layers: LayerSvg,
     readSource: () => HTMLElement | null | undefined,
     keys: readonly unknown[],
+    zoom = 0,
   ) {
     const width = viewport.clientWidth,
       height = viewport.clientHeight;
+    if (!width || !height) return;
+    const scale =
+      zoom ||
+      Math.min(
+        4,
+        Math.max(1, width - 24) / Math.max(1, bounds.width),
+        Math.max(1, height - 24) / Math.max(1, bounds.height),
+      );
+    viewport.dataset.scale = String(scale);
     if (this.viewport !== viewport) {
       this.viewport = viewport;
       this.back.style.cssText = this.front.style.cssText =
@@ -88,7 +98,7 @@ export class DetailRenderer {
       viewport.replaceChildren(this.sheet);
       this.keys = [];
     }
-    this.sheet.style.cssText = `position:absolute;width:${page.width}px;height:${page.height}px;background:${page.background};transform-origin:0 0;transform:translate(${width / 2 - (bounds.left + bounds.width / 2) * 2}px,${height / 2 - (bounds.top + bounds.height / 2) * 2}px) scale(2)`;
+    this.sheet.style.cssText = `position:absolute;width:${page.width}px;height:${page.height}px;background:${page.background};transform-origin:0 0;transform:translate(${width / 2 - (bounds.left + bounds.width / 2) * scale}px,${height / 2 - (bounds.top + bounds.height / 2) * scale}px) scale(${scale})`;
     setSvgContent(this.back, layers.background);
     setSvgContent(this.front, layers.foreground);
     if (
@@ -99,6 +109,7 @@ export class DetailRenderer {
       if (source) {
         source.style.transform = "none";
         source.style.pointerEvents = "none";
+        source.classList.add("detail-source");
         source
           .querySelectorAll("[contenteditable], [data-edit], [data-line], [id]")
           .forEach((el) => {
@@ -111,11 +122,16 @@ export class DetailRenderer {
               el.removeAttribute(attr);
           });
         source
-          .querySelectorAll(".free-layer, .row-tools, .picture-handle")
+          .querySelectorAll(".free-layer, .row-tools, .floating-picture")
           .forEach((el) => el.remove());
+        source
+          .querySelectorAll(".selected, .armed, .flash-row")
+          .forEach((el) =>
+            el.classList.remove("selected", "armed", "flash-row"),
+          );
         this.source.replaceChildren(source);
       } else this.source.replaceChildren();
-      this.keys = keys;
+      this.keys = source ? keys : [];
     }
   }
 }
