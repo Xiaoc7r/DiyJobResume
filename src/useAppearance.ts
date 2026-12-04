@@ -11,6 +11,7 @@ export function revealRadius(
 ) {
   return Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) + 2;
 }
+
 export function useAppearance() {
   const [dark, setDark] = useState(() => {
     try {
@@ -19,17 +20,9 @@ export function useAppearance() {
       return false;
     }
   });
-  const desired = useRef(dark),
-    generation = useRef(0),
-    active = useRef<ViewTransition | null>(null);
-  const animation = useRef<Animation | null>(null);
-  const deadline = useRef<number | undefined>(undefined);
-  const cleanup = () => {
-    animation.current?.cancel();
-    animation.current = null;
-    window.clearTimeout(deadline.current);
-    deadline.current = undefined;
-  };
+  const desired = useRef(dark);
+  const cancelReveal = useRef<(() => void) | null>(null);
+
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
@@ -38,89 +31,69 @@ export function useAppearance() {
       localStorage.setItem("diyjobresume.appearance", dark ? "dark" : "light");
     } catch {}
   }, [dark]);
-  useEffect(
-    () => () => {
-      generation.current++;
-      active.current?.skipTransition();
-      cleanup();
-    },
-    [],
-  );
+  useEffect(() => () => cancelReveal.current?.(), []);
+
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {
     const next = !desired.current;
     desired.current = next;
-    const id = ++generation.current;
-    active.current?.skipTransition();
-    const apply = () => {
-      if (id === generation.current) flushSync(() => setDark(next));
-    };
+    const apply = () => flushSync(() => setDark(next));
+    const interrupted = cancelReveal.current;
     if (
+      interrupted ||
       !document.startViewTransition ||
       matchMedia("(prefers-reduced-motion: reduce)").matches ||
       document.hidden
     ) {
-      cleanup();
-      active.current = null;
+      interrupted?.();
       apply();
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect(),
-      x = rect.x + rect.width / 2,
-      y = rect.y + rect.height / 2;
-    // One viewport snapshot retains the scroll containers' clipping and stacking.
-    // The unchanged paper is identical in both frames; it needs no promoted layer.
-    cleanup();
+
+    const root = document.documentElement;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
+    const radius = revealRadius(x, y, innerWidth, innerHeight);
+    root.style.setProperty("--theme-reveal-origin", `${x}px ${y}px`);
+    root.style.setProperty("--theme-reveal-radius", `${radius}px`);
+    root.dataset.themeReveal = "";
+    const clearStyle = () => {
+      delete root.dataset.themeReveal;
+      root.style.removeProperty("--theme-reveal-origin");
+      root.style.removeProperty("--theme-reveal-radius");
+    };
+
+    // A single viewport snapshot retains the paper's scroll clipping.
     let transition: ViewTransition;
     try {
-      transition = document.startViewTransition(apply);
+      transition = document.startViewTransition(() => {
+        if (cancelReveal.current === cancel) apply();
+      });
     } catch {
-      cleanup();
-      active.current = null;
+      clearStyle();
       apply();
       return;
     }
-    active.current = transition;
-    // Some compositors stop delivering frames mid-transition. Never leave the
-    // document stuck behind a snapshot when the browser cannot finish it.
-    deadline.current = window.setTimeout(() => {
-      if (id !== generation.current) return;
+
+    const finish = () => {
+      if (cancelReveal.current !== cancel) return;
+      window.clearTimeout(deadline);
+      clearStyle();
+      cancelReveal.current = null;
+    };
+    const cancel = () => {
       transition.skipTransition();
+      finish();
+    };
+    cancelReveal.current = cancel;
+    // Recover if the browser stops delivering compositor frames.
+    const deadline = window.setTimeout(() => {
+      cancel();
       apply();
-      cleanup();
-      active.current = null;
     }, 1800);
-    void transition.ready
-      .then(() => {
-        if (id !== generation.current) return;
-        animation.current = document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${revealRadius(x, y, innerWidth, innerHeight)}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 380,
-            easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-            pseudoElement: "::view-transition-new(root)",
-            fill: "both",
-          },
-        );
-      })
-      .catch(() => {
-        if (id === generation.current) {
-          transition.skipTransition();
-          apply();
-        }
-      });
-    void transition.finished
-      .catch(() => {})
-      .finally(() => {
-        if (id === generation.current) {
-          cleanup();
-          active.current = null;
-        }
-      });
+    void transition.ready.catch(() => {});
+    void transition.finished.then(finish, finish);
   };
+
   return { dark, toggle };
 }

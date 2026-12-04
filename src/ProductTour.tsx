@@ -67,13 +67,7 @@ const headings = ["教育背景", "工作经历", "项目经历", "专业技能"
 const choices = visibleTemplates.filter((t) => t.id !== "blank");
 
 /** An isolated demonstration: never mounts editable studios or writes résumé/draft storage. */
-export function ProductTour({
-  onClose,
-  dark,
-}: {
-  onClose: () => void;
-  dark: boolean;
-}) {
+export function ProductTour({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0),
     [tick, setTick] = useState(0);
   const [paperScale, setPaperScale] = useState(0.65);
@@ -149,7 +143,7 @@ export function ProductTour({
   const demoObjects = sample.freeform!.pages[0].canvas.objects;
   return createPortal(
     <div
-      className={`product-tour tour-immersive ${dark ? "tour-dark" : ""}`}
+      className="product-tour tour-immersive"
       ref={dialog}
       role="dialog"
       aria-modal="true"

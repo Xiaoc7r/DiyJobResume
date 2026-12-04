@@ -14,7 +14,7 @@ const names = [
   "紫图",
 ];
 const extraNames = ["朱印", "折光", "月弧"];
-const allNames = [...names, "白板", ...extraNames];
+const allNames = [...names, ...extraNames, "白板"];
 const geometry = async (page: import("@playwright/test").Page) =>
   page.locator(".resume-paper").evaluateAll((papers) =>
     papers.map((paper) => {

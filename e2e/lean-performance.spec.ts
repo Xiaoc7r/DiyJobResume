@@ -117,7 +117,7 @@ test("theme reveal retains clipped scrolled sheets in every mode without promoti
       }) as typeof document.startViewTransition;
     });
     await page.getByRole("button", { name: "夜间模式", exact: true }).click();
-    await expect(page.locator(".studio")).toHaveClass(/is-dark/);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await workspace.evaluate((el) => el.scrollTop)).toBe(before.scroll);
     expect(await workspace.locator(".resume-paper").first().innerHTML()).toBe(
       before.html,
@@ -148,7 +148,7 @@ test("theme reveal retains clipped scrolled sheets in every mode without promoti
     if (mode === "简单编辑")
       await page.screenshot({ path: "../lean-scrolled-dark.png" });
     await page.getByRole("button", { name: "夜间模式", exact: true }).click();
-    await expect(page.locator(".studio")).not.toHaveClass(/is-dark/);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   }
   expect(errors).toEqual([]);
 });

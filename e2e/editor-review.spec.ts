@@ -117,7 +117,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
     color: getComputedStyle(el).backgroundColor,
   }));
   await page.getByRole("button", { name: "夜间模式", exact: true }).click();
-  await expect(page.locator(".studio")).toHaveClass(/is-dark/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect
     .poll(() =>
       page
@@ -148,7 +148,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
     .evaluate((el) => {
       for (let i = 0; i < 7; i++) (el as HTMLButtonElement).click();
     });
-  await expect(page.locator(".studio")).not.toHaveClass(/is-dark/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect
     .poll(() =>
       page
@@ -159,7 +159,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
     .toBe("");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "夜间模式", exact: true }).click();
-  await expect(page.locator(".studio")).toHaveClass(/is-dark/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Markdown", exact: true }).count();
   expect(

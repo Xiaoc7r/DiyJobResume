@@ -155,10 +155,10 @@
   padding-block: 2px;
   max-width: 106px;
 }
-.studio.is-dark .region-workshop .maker-save-controls {
+[data-theme="dark"] .studio .region-workshop .maker-save-controls {
   background: #252522;
 }
-.studio.is-dark .maker-overflow-note {
+[data-theme="dark"] .studio .maker-overflow-note {
   color: #d5ad80;
 }
 .region-workshop .free-properties-heading h2 {
