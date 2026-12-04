@@ -15,7 +15,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.product-tour.tour-dark {
+[data-theme="dark"] .product-tour {
   --tour-surface: #292824;
   --tour-text: #eee8df;
   --tour-muted: #bdb4a9;
@@ -822,7 +822,7 @@
   background: linear-gradient(transparent, #fbfaf8ef 36%, #fbfaf8 85%);
   pointer-events: none;
 }
-.tour-immersive.tour-dark .tour-scene::after {
+[data-theme="dark"] .tour-immersive .tour-scene::after {
   background: linear-gradient(transparent, #292824ef 36%, #292824 85%);
 }
 .tour-immersive .tour-caption {
@@ -1205,7 +1205,7 @@
     height: 280px;
     background: linear-gradient(transparent, #fbfaf8f7 24%, #fbfaf8 60%);
   }
-  .tour-immersive.tour-dark .tour-scene::after {
+  [data-theme="dark"] .tour-immersive .tour-scene::after {
     background: linear-gradient(transparent, #292824f7 24%, #292824 60%);
   }
   .tour-immersive .tour-tool-row {

@@ -432,6 +432,21 @@ function Editable({
     </div>
   );
 }
+function AppearanceToggle() {
+  const { dark, toggle: toggleAppearance } = useAppearance();
+  return (
+    <button
+      className="icon-button theme-toggle"
+      aria-label="夜间模式"
+      aria-pressed={dark}
+      title={dark ? "切换日间模式" : "切换夜间模式"}
+      onClick={toggleAppearance}
+    >
+      <SunMoon size={20} />
+    </button>
+  );
+}
+
 export default function Studio() {
   const [tourOpen, setTourOpen] = useState(false);
   const helpBeacon = useHelpBeacon();
@@ -511,7 +526,6 @@ export default function Studio() {
   const [agentOpen, setAgentOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [editorOpen, setEditorOpen] = useState(true);
-  const { dark, toggle: toggleAppearance } = useAppearance();
   const rightWidth = 248;
   const pinnedPreview = useRef(false);
   const agentPreviewApi = useRef<{
@@ -2289,7 +2303,7 @@ export default function Studio() {
   );
   return (
     <div
-      className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""} ${dark ? "is-dark" : ""}`}
+      className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""}`}
       style={{ "--editor-width": leftWidth + "px" } as CSSProperties}
     >
       <style>{mode === "maker" ? "" : customCss}</style>
@@ -2387,15 +2401,7 @@ export default function Studio() {
           {saved}
         </span>
         <div className="header-actions">
-          <button
-            className="icon-button theme-toggle"
-            aria-label="夜间模式"
-            aria-pressed={dark}
-            title={dark ? "切换日间模式" : "切换夜间模式"}
-            onClick={toggleAppearance}
-          >
-            <SunMoon size={20} />
-          </button>
+          <AppearanceToggle />
           <a
             className="icon-button github-link"
             href="https://github.com/Xiaoc7r/DiyJobResume"
@@ -3504,7 +3510,7 @@ export default function Studio() {
       )}
       {tourOpen && (
         <Suspense fallback={null}>
-          <ProductTour dark={dark} onClose={() => setTourOpen(false)} />
+          <ProductTour onClose={() => setTourOpen(false)} />
         </Suspense>
       )}
       {modal && (

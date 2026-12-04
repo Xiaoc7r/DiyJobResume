@@ -5,11 +5,12 @@
 :root[data-theme="dark"] body {
   background: #1b1b19;
 }
-.studio.is-dark {
+[data-theme="dark"] .studio {
   color: #e1dcd4;
   background: #1b1b19;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .app-header,
     .editor-panel,
@@ -35,11 +36,13 @@
   color: #e1dcd4;
   border-color: #45443e;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(.preview-panel, .paper-workspace, .free-main, .free-canvas-scroll) {
   background: #1c1d1a;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .brand > span,
     .library-heading h2,
@@ -50,7 +53,8 @@
   ) {
   color: #eee8df;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .brand small,
     .save-state,
@@ -65,7 +69,8 @@
   ) {
   color: #b3aca1;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .doc-menu,
     .file-menu,
@@ -79,7 +84,8 @@
   color: #e3ddd4;
   border-color: #4c4940;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .app-header,
     .editor-panel,
@@ -101,7 +107,8 @@
   color: #e5e0d7;
   border-color: #4e4a42;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :where(
     .app-header,
     .editor-panel,
@@ -123,11 +130,12 @@
   color: #ded8cd;
   border-color: var(--control-border, #4c4942);
 }
-.studio.is-dark .mode-tabs {
+[data-theme="dark"] .studio .mode-tabs {
   background: #34322c;
   border-color: #45433b;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .mode-tabs button[aria-selected="true"],
     .library-tabs button[aria-selected="true"],
@@ -138,7 +146,8 @@
   background: #4a3a30;
   color: #f1c7aa;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .template-card,
     .module-group button,
@@ -152,7 +161,8 @@
   border-color: #4c4941;
   color: #ddd6cb;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .template-card.active,
     .edit-field.active,
@@ -161,7 +171,8 @@
   ) {
   background: #3a332c;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-actions-list > button:hover:not(:disabled),
     .format-toolbar > button:hover,
@@ -169,74 +180,75 @@
   ) {
   background: #3c3830;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(.template-card p, .doc-list small, .agent-plan p, .module-group small) {
   color: #bcb2a5;
 }
-.studio.is-dark .template-card-index {
+[data-theme="dark"] .studio .template-card-index {
   background: #443d34;
   color: #c9baab;
 }
-.studio.is-dark .simple-input {
+[data-theme="dark"] .studio .simple-input {
   color: #e5dfd5;
 }
-.studio.is-dark .simple-input a {
+[data-theme="dark"] .studio .simple-input a {
   color: #d6a483;
 }
-.studio.is-dark .simple-input code {
+[data-theme="dark"] .studio .simple-input code {
   background: #454139;
   color: #e3d9cc;
 }
-.studio.is-dark .field-section {
+[data-theme="dark"] .studio .field-section {
   border-color: #514b41;
 }
-.studio.is-dark .markdown-editor {
+[data-theme="dark"] .studio .markdown-editor {
   background: #252522;
   color: #ddd5c7;
   caret-color: #e1ae88;
 }
-.studio.is-dark .markdown-numbers {
+[data-theme="dark"] .studio .markdown-numbers {
   background: #22231f;
   color: #a39b8d;
   border-color: #3b3b34;
 }
-.studio.is-dark .zoom-control {
+[data-theme="dark"] .studio .zoom-control {
   color: #c0b5a5;
 }
-.studio.is-dark .zoom-control input[type="range"] {
+[data-theme="dark"] .studio .zoom-control input[type="range"] {
   background: linear-gradient(
     to right,
     #ad886f 0 var(--zoom-fill),
     #4c4940 var(--zoom-fill) 100%
   );
 }
-.studio.is-dark .free-side-scroll section {
+[data-theme="dark"] .studio .free-side-scroll section {
   border-color: #48433b;
 }
-.studio.is-dark .free-upload-primary {
+[data-theme="dark"] .studio .free-upload-primary {
   background: #46372d !important;
   border-color: #9f7456 !important;
 }
-.studio.is-dark .mini-paper {
+[data-theme="dark"] .studio .mini-paper {
   background: white;
   color: #171717;
   color-scheme: light;
 }
-.studio.is-dark .mini-paper :is(strong, small) {
+[data-theme="dark"] .studio .mini-paper :is(strong, small) {
   color: #171717;
 }
-.studio.is-dark .free-loading-state {
+[data-theme="dark"] .studio .free-loading-state {
   background: #24231f;
   color: #dfb394;
 }
-.studio.is-dark .free-loading-state.is-overlay {
+[data-theme="dark"] .studio .free-loading-state.is-overlay {
   background: #24231fee;
 }
-.studio.is-dark .loading-caption {
+[data-theme="dark"] .studio .loading-caption {
   color: #c0ad9b;
 }
-.studio.is-dark .header-actions .agent-mode[aria-pressed="true"],
-.studio.is-dark .theme-toggle[aria-pressed="true"] {
+[data-theme="dark"] .studio .header-actions .agent-mode[aria-pressed="true"],
+[data-theme="dark"] .studio .theme-toggle[aria-pressed="true"] {
   color: #e8b58d;
 }
 html[data-theme="dark"] :is(.color-popover, .image-upload-dialog) {
@@ -275,16 +287,17 @@ html[data-theme="dark"] .crest-library-link {
   }
 }
 
-.studio.is-dark .free-icons span,
-.studio.is-dark .free-side-scroll label {
+[data-theme="dark"] .studio .free-icons span,
+[data-theme="dark"] .studio .free-side-scroll label {
   color: #bcb2a5;
 }
 
-.studio.is-dark .icon-button:hover {
+[data-theme="dark"] .studio .icon-button:hover {
   background: #41392f;
   color: #f0c29f;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .agent-sub,
     .agent-skip,
@@ -294,21 +307,24 @@ html[data-theme="dark"] .crest-library-link {
   ) {
   color: #bcb2a5;
 }
-.studio.is-dark :is(.agent-msg.assistant, .agent-done) {
+[data-theme="dark"] .studio :is(.agent-msg.assistant, .agent-done) {
   background: #32382f;
   color: #ddd9ce;
 }
-.studio.is-dark .agent-msg.user {
+[data-theme="dark"] .studio .agent-msg.user {
   background: #44392d;
   color: #ece0d1;
 }
-.studio.is-dark :is(.mobile-nav button.active, .free-mobile-nav button.active) {
+[data-theme="dark"]
+  .studio
+  :is(.mobile-nav button.active, .free-mobile-nav button.active) {
   background: #4a3a30;
   color: #f1c7aa;
 }
 
 /* Match the light theme's transparent affordances; reveal them only on intent. */
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .format-toolbar,
     .free-icons,
@@ -325,7 +341,8 @@ html[data-theme="dark"] .crest-library-link {
   --control-bg: transparent;
   --control-border: transparent;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-icons button,
     .format-toolbar button,
@@ -337,7 +354,8 @@ html[data-theme="dark"] .crest-library-link {
   background-color: #3b3b36;
   border-color: #66665f;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .mode-tabs button[aria-selected="true"],
     .library-tabs button[aria-selected="true"],
@@ -346,34 +364,37 @@ html[data-theme="dark"] .crest-library-link {
   ) {
   --control-bg: #3a3933;
 }
-.studio.is-dark .free-object-list > div {
+[data-theme="dark"] .studio .free-object-list > div {
   background: transparent;
 }
-.studio.is-dark .free-object-list > div:is(:hover, .selected) {
+[data-theme="dark"] .studio .free-object-list > div:is(:hover, .selected) {
   background: #393934;
 }
-.studio.is-dark .edit-field:is(:hover, .hovered) {
+[data-theme="dark"] .studio .edit-field:is(:hover, .hovered) {
   outline-color: #69696366;
   background: #ffffff06;
 }
-.studio.is-dark .edit-field:not(:hover):not(.hovered):not(.active) {
+[data-theme="dark"] .studio .edit-field:not(:hover):not(.hovered):not(.active) {
   outline-color: transparent;
 }
 
 /* Neutral controls retain the same resting visibility as the day interface. */
-.studio.is-dark :is(.document-name, .doc-name-wrap input) {
+[data-theme="dark"] .studio :is(.document-name, .doc-name-wrap input) {
   background: transparent;
   border-color: transparent;
 }
-.studio.is-dark :is(.free-library-tabs, .library-tabs) {
+[data-theme="dark"] .studio :is(.free-library-tabs, .library-tabs) {
   background: transparent;
   border-color: #45443e;
 }
-.studio.is-dark :is(.free-library-tabs button, .library-tabs button) {
+[data-theme="dark"]
+  .studio
+  :is(.free-library-tabs button, .library-tabs button) {
   background: transparent;
   border-color: transparent;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-library-tabs button[aria-pressed="true"],
     .library-tabs button[aria-selected="true"]
@@ -382,7 +403,8 @@ html[data-theme="dark"] .crest-library-link {
   border-bottom-color: #c18b6d;
   color: #e5bb9f;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-toolbar button,
     .source-toolbar button,
@@ -394,7 +416,8 @@ html[data-theme="dark"] .crest-library-link {
   background: transparent;
   border-color: transparent;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-toolbar button,
     .source-toolbar button,
@@ -404,7 +427,8 @@ html[data-theme="dark"] .crest-library-link {
   background: #ffffff0c;
   border-color: transparent;
 }
-.studio.is-dark
+[data-theme="dark"]
+  .studio
   :is(
     .free-toolbar button,
     .source-toolbar button,
@@ -414,27 +438,30 @@ html[data-theme="dark"] .crest-library-link {
   color: #edc4a7;
   border-color: transparent;
 }
-.studio.is-dark .free-icons button {
+[data-theme="dark"] .studio .free-icons button {
   background: transparent;
   border-color: transparent;
 }
-.studio.is-dark .free-icons button:hover {
+[data-theme="dark"] .studio .free-icons button:hover {
   background: #ffffff0b;
   border-color: transparent;
 }
-.studio.is-dark .contact-popover :is(strong, small) {
+[data-theme="dark"] .studio .contact-popover :is(strong, small) {
   color: inherit;
 }
-.studio.is-dark .contact-popover > a:hover {
+[data-theme="dark"] .studio .contact-popover > a:hover {
   background: #ffffff09;
 }
-.studio.is-dark .font-label {
+[data-theme="dark"] .studio .font-label {
   color: #b3aca1;
 }
-.studio.is-dark .mode-tabs button:not([aria-selected="true"]):hover {
+[data-theme="dark"]
+  .studio
+  .mode-tabs
+  button:not([aria-selected="true"]):hover {
   background: #ffffff0b;
   border-color: transparent;
 }
-.studio.is-dark .free-upload-primary:hover {
+[data-theme="dark"] .studio .free-upload-primary:hover {
   background: #594234 !important;
 }

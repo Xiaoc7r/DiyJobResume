@@ -169,12 +169,6 @@ export const templates: {
     color: "#7056a4",
   },
   {
-    id: "blank",
-    name: "白板",
-    desc: "不拘一格",
-    color: "#171717",
-  },
-  {
     id: "stamp",
     name: "朱印",
     desc: "别开生面",
@@ -198,6 +192,13 @@ export const templates: {
     name: "复试",
     desc: "简洁明快",
     color: "#1559a2",
+  },
+  // Keep the blank canvas last in the template picker.
+  {
+    id: "blank",
+    name: "白板",
+    desc: "不拘一格",
+    color: "#171717",
   },
 ];
 export const visibleTemplates = templates.filter((t) => t.id !== "reexam");
