@@ -1,9 +1,17 @@
 export function exportFilename(name: string, extension: string, page?: number) {
-  const stem =
+  let stem =
     name
       .replace(/[<>:"/\\|?*]/g, "-")
+      .replace(/[\u0000-\u001f\u007f]/g, "-")
       .trim()
       .replace(/[. ]+$/, "") || "简历";
+  stem =
+    Array.from(stem)
+      .slice(0, 60)
+      .join("")
+      .replace(/[. ]+$/, "") || "简历";
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem))
+    stem = `_${stem}`;
   return `${stem}${page === undefined ? "" : `-第${page + 1}页`}${extension ? `.${extension}` : ""}`;
 }
 

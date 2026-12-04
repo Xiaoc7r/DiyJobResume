@@ -32,11 +32,16 @@ export async function promoteAnchoredPictures(
   const { FabricImage } = await import("fabric");
   const result = structuredClone(freeform),
     promoted = new Set<string>();
+  const elements = new Map<string, HTMLElement>();
+  for (const element of root.querySelectorAll<HTMLElement>(
+    "[data-picture-id]",
+  )) {
+    const id = element.dataset.pictureId;
+    if (id && !elements.has(id)) elements.set(id, element);
+  }
   const images = await Promise.all(
     candidates.map(async (picture) => {
-      const element = Array.from(
-          root.querySelectorAll<HTMLElement>("[data-picture-id]"),
-        ).find((el) => el.dataset.pictureId === picture.id),
+      const element = elements.get(picture.id),
         paper = element?.closest<HTMLElement>(".resume-paper");
       if (!element || !paper) return;
       const page = Number(paper.dataset.page || 0);
@@ -44,6 +49,8 @@ export async function promoteAnchoredPictures(
       const frame = paper.getBoundingClientRect(),
         box = element.getBoundingClientRect(),
         scale = frame.width / result.pages[page].width;
+      if (!Number.isFinite(scale) || scale <= 0 || !box.width || !box.height)
+        return;
       const image = await FabricImage.fromURL(picture.src);
       image.set({
         left: (box.left - frame.left) / scale,

@@ -936,34 +936,35 @@ export default function FreeStudio({
     const current = pageTask();
     if (
       !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+      file.size === 0 ||
       file.size > 15000000
     ) {
       setError("请选择 15 MB 以内的 PNG、JPEG 或 WebP 图片。");
       return;
     }
     try {
-      const src = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const img = await FabricImage.fromURL(src);
-      if (!current()) {
-        img.dispose();
-        return;
+      const fileUrl = URL.createObjectURL(file);
+      let optimizedSrc: string;
+      try {
+        const image = new Image();
+        image.src = fileUrl;
+        await image.decode();
+        if (!current()) return;
+        const out = document.createElement("canvas");
+        const ratio = Math.min(
+          1,
+          1400 / Math.max(image.naturalWidth, image.naturalHeight),
+        );
+        out.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+        out.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+        const context = out.getContext("2d");
+        if (!context) throw new Error("图片画布不可用");
+        context.drawImage(image, 0, 0, out.width, out.height);
+        // Preserve transparency in PNG and WebP uploads.
+        optimizedSrc = out.toDataURL(file.type, 0.88);
+      } finally {
+        URL.revokeObjectURL(fileUrl);
       }
-      const el = img.getElement() as HTMLImageElement;
-      const out = document.createElement("canvas"),
-        ratio = Math.min(1, 1400 / Math.max(img.width, img.height));
-      out.width = img.width * ratio;
-      out.height = img.height * ratio;
-      out.getContext("2d")!.drawImage(el, 0, 0, out.width, out.height);
-      const optimizedSrc = out.toDataURL(
-        file.type === "image/png" ? "image/png" : "image/jpeg",
-        0.88,
-      );
-      img.dispose();
       const optimized = await FabricImage.fromURL(optimizedSrc);
       if (!current()) {
         optimized.dispose();
@@ -1222,7 +1223,7 @@ export default function FreeStudio({
       );
       if (alive.current) printResume(sourceDoc.name);
     } catch {
-      setError("导出准备失败，请下载可编辑备份后重试。");
+      if (alive.current) setError("导出准备失败，请下载可编辑备份后重试。");
     } finally {
       exportInFlight.current = false;
       if (alive.current) setBusy(false);
