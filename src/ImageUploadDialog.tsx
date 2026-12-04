@@ -14,7 +14,8 @@ export function ImageUploadDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null),
-    request = useRef(0);
+    request = useRef(0),
+    reading = useRef<FileReader | null>(null);
   const [src, setSrc] = useState(""),
     [name, setName] = useState(""),
     [error, setError] = useState(""),
@@ -24,25 +25,33 @@ export function ImageUploadDialog({
     dialog.current?.showModal();
     return () => {
       request.current++;
+      reading.current?.abort();
     };
   }, []);
   const load = async (file?: File) => {
     if (!file) return;
     const id = ++request.current;
+    reading.current?.abort();
     setError("");
     setBusy(true);
     try {
       if (
         !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+        file.size === 0 ||
         file.size > 1500000
       )
         throw new Error("请选择 1.5 MB 以内的 PNG、JPG 或 WebP 图片。");
       const data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
+        reading.current = reader;
         reader.onload = () => resolve(String(reader.result));
         reader.onerror = () => reject(new Error("图片读取失败，请重新选择。"));
+        reader.onabort = () =>
+          reject(new DOMException("读取已取消", "AbortError"));
         reader.readAsDataURL(file);
       });
+      if (id !== request.current) return;
+      reading.current = null;
       const image = new Image();
       image.src = data;
       await image.decode();
@@ -52,14 +61,17 @@ export function ImageUploadDialog({
       }
     } catch (e) {
       if (id === request.current) {
-        setSrc("");
-        setName("");
         setError(
-          e instanceof Error ? e.message : "这张图片无法打开，请换一张。",
+          e instanceof DOMException || !(e instanceof Error)
+            ? "这张图片无法打开，请换一张。"
+            : e.message,
         );
       }
     } finally {
-      if (id === request.current) setBusy(false);
+      if (id === request.current) {
+        reading.current = null;
+        setBusy(false);
+      }
     }
   };
   return (
@@ -72,12 +84,12 @@ export function ImageUploadDialog({
         onClose();
       }}
       onPaste={(e) => {
-        const item = [...e.clipboardData.items].find((item) =>
-          item.type.startsWith("image/"),
+        const file = [...e.clipboardData.files].find((entry) =>
+          entry.type.startsWith("image/"),
         );
-        if (item) {
+        if (file) {
           e.preventDefault();
-          void load(item.getAsFile() || undefined);
+          void load(file);
         }
       }}
       onClose={onClose}
@@ -110,7 +122,7 @@ export function ImageUploadDialog({
       <button
         type="button"
         className={`crest-drop ${dragging ? "dragging" : ""}`}
-        disabled={busy}
+        aria-busy={busy}
         onClick={() => input.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();

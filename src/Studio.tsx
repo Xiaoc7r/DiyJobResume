@@ -2578,6 +2578,8 @@ export default function Studio() {
                   });
                 if (issues.length) setExportIssues(issues);
                 else printResume(ref.current.name);
+              } catch {
+                setNotice("导出准备失败，请稍后重试。");
               } finally {
                 exportLock.current = false;
                 setExportBusy(false);
@@ -3447,9 +3449,15 @@ export default function Studio() {
           }}
           onContinue={() => {
             setExportIssues(null);
-            requestAnimationFrame(() =>
-              requestAnimationFrame(() => printResume(ref.current.name)),
-            );
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                try {
+                  printResume(ref.current.name);
+                } catch {
+                  setNotice("无法打开打印窗口，请稍后重试。");
+                }
+              });
+            });
           }}
         />
       )}
