@@ -387,6 +387,7 @@ function Editable({
         data-edit={piece.line.id}
         data-order={piece.line.order || 1}
         data-part={piece.start}
+        data-line-align={piece.line.align}
         role="textbox"
         aria-label={`简历${kindLabels[piece.line.kind]}：${piece.line.text.slice(0, 25)}`}
         contentEditable={!ghost}
@@ -628,11 +629,34 @@ export default function Studio() {
     (line, index) =>
       line.kind === "text" && view.lines[index - 1]?.kind === "name",
   )?.id;
+  const headerPictures = doc.pictures.filter(
+    (picture) => !picture.anchor && picture.page === 0 && picture.y < 150,
+  );
   const pictureBottom = Math.max(
     0,
-    ...doc.pictures
-      .filter((p) => !p.anchor && p.page === 0 && p.y < 150)
-      .map((p) => p.y + p.h + 8),
+    ...headerPictures.map((picture) => picture.y + picture.h + 8),
+  );
+  const photoInsetLimit = Math.max(
+    0,
+    (paperWidth - view.settings.left - view.settings.right) / 3,
+  );
+  const headerLeftInset = Math.min(
+    photoInsetLimit,
+    Math.max(
+      0,
+      ...headerPictures
+        .filter((p) => !p.hidden && p.x + p.w / 2 < paperWidth / 2)
+        .map((p) => p.x + p.w + 10 - view.settings.left),
+    ),
+  );
+  const headerRightInset = Math.min(
+    photoInsetLimit,
+    Math.max(
+      0,
+      ...headerPictures
+        .filter((p) => !p.hidden && p.x + p.w / 2 >= paperWidth / 2)
+        .map((p) => paperWidth - view.settings.right - p.x + 10),
+    ),
   );
   const nameType = doc.settings.types.name;
   const headerContactHeight = Math.max(
@@ -1029,6 +1053,8 @@ export default function Studio() {
       paperWidth,
       fontVersion,
       headerContactHeight,
+      headerLeftInset,
+      headerRightInset,
       contactId,
       view.freeform?.sourceDesign,
     ]);
@@ -1075,6 +1101,8 @@ export default function Studio() {
     fontVersion,
     view.freeform?.sourceDesign,
     headerContactHeight,
+    headerLeftInset,
+    headerRightInset,
     contactId,
   ]);
   useLayoutEffect(() => {
@@ -1431,6 +1459,8 @@ export default function Studio() {
     "--ink": view.settings.color,
     "--paper-margin-left": view.settings.left + "px",
     "--header-contact-height": headerContactHeight + "px",
+    "--header-left-inset": headerLeftInset + "px",
+    "--header-right-inset": headerRightInset + "px",
     "--body-align": view.settings.justify ? "justify" : "start",
     "--header-align":
       view.settings.headerAlign === "template"
@@ -3339,6 +3369,17 @@ export default function Studio() {
               if (focus) mdRef.current?.focus();
               mdRef.current?.setSelectionRange(start, end);
             });
+          }}
+          onAlign={(ids, align) => {
+            const current = ref.current;
+            const selectedLines = new Set(ids);
+            const lines = current.lines.map((line) =>
+              selectedLines.has(line.id) && line.align !== align
+                ? { ...line, align }
+                : line,
+            );
+            if (lines.some((line, index) => line !== current.lines[index]))
+              historyUpdate({ ...current, lines });
           }}
           onKind={(ids, kind) => {
             let order = 0;

@@ -3,7 +3,9 @@
 .resume-paper.bound-template-art:is(
     .template-folio,
     .template-stamp,
-    .template-prism
+    .template-prism,
+    .template-academic,
+    .template-reexam
   )
   .row-section::before,
 .resume-paper.bound-template-art .row-section::after,

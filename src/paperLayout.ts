@@ -23,6 +23,7 @@ export function rowMeasurements() {
       const key = JSON.stringify([
         line.kind,
         line.order,
+        line.align,
         text,
         contact,
         continued,
@@ -50,6 +51,10 @@ export function measureRow(
   node.style.cssText = "";
   node.className = `flow-row row-${line.kind} ${contact ? "row-contact" : ""} ${continued ? "continued" : ""}`;
   node.dataset.order = String(line.order || 1);
+  if (line.align) {
+    node.dataset.lineAlign = line.align;
+    node.style.setProperty("--line-align", line.align);
+  } else delete node.dataset.lineAlign;
   const style = rowStyle(line, settings, continued);
   Object.assign(node.style, {
     fontSize: style.fontSize + "px",

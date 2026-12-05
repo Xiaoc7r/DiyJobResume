@@ -458,3 +458,80 @@ html[data-theme="dark"] .color-popover.is-picking .color-pipette {
 .color-picking .free-canvas-host * {
   cursor: crosshair !important;
 }
+
+/* Explicit alignment applies to the composed row, including its template layout. */
+.flow-row[data-line-align] {
+  text-align: var(--line-align) !important;
+}
+:is(.row-name, .row-contact)[data-line-align="left"] {
+  padding-inline-start: var(--header-left-inset, 0px);
+}
+:is(.row-name, .row-contact)[data-line-align="right"] {
+  padding-inline-end: var(--header-right-inset, 0px);
+}
+.row-entry[data-line-align] > .ink {
+  flex: 1;
+  min-width: 0;
+}
+.row-entry[data-line-align] > .entry-cell,
+.template-folio .row-section[data-line-align] > .ink {
+  text-align: inherit;
+}
+:is(.template-academic, .template-reexam)
+  .row-section[data-line-align="center"]::before {
+  content: "";
+  flex: 1;
+  min-width: 20px;
+  height: 1px;
+  background: color-mix(in srgb, var(--accent) 42%, white);
+}
+.template-reexam .row-section[data-line-align="center"]::before {
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 24%, white);
+}
+:is(.template-academic, .template-reexam)
+  .row-section[data-line-align="right"]::after {
+  order: -1;
+}
+.template-folio .row-section[data-line-align="left"]::before,
+.template-folio .row-section[data-line-align="right"]::after {
+  display: none;
+}
+.template-stamp .row-section[data-line-align="left"]::before {
+  order: 1;
+}
+.template-stamp .row-section[data-line-align="center"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+}
+.template-stamp .row-section[data-line-align="center"]::before {
+  width: 100%;
+}
+.alignment-menu {
+  width: 136px;
+}
+.alignment-menu.opens-up {
+  top: auto;
+  bottom: calc(100% + 7px);
+}
+.selection-tools .alignment-menu button {
+  width: 100%;
+  gap: 7px;
+  white-space: nowrap;
+}
+.alignment-menu button[aria-pressed="true"] {
+  --control-bg: #f2e7dc;
+  background: var(--control-bg);
+  color: #844931;
+}
+.alignment-check {
+  margin-left: auto;
+}
+[data-theme="dark"] .studio .alignment-menu {
+  background: #2c2b27;
+  border-color: #4c4940;
+}
+[data-theme="dark"] .studio .alignment-menu button[aria-pressed="true"] {
+  --control-bg: #4a3a30;
+  color: #f1c7aa;
+}

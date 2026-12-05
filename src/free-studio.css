@@ -643,9 +643,6 @@
 .free-canvas-host .moveable-control {
   opacity: 0.55;
 }
-.free-source-drag {
-  background: #a2664980;
-}
 .free-detail-preview {
   margin-bottom: 16px;
 }
@@ -788,4 +785,26 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.free-studio {
+  --free-move-cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none'%3E%3Cpath id='arrows' d='M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3' stroke-linecap='round' stroke-linejoin='round' stroke='%23fff9f1' stroke-width='4'/%3E%3Cuse href='%23arrows' style='stroke:%23a34f32;stroke-width:2'/%3E%3C/svg%3E")
+      12 12,
+    move;
+}
+.free-studio .free-source-drag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #8f4d35;
+  background: #a65338;
+  color: #fff9f1;
+  cursor: var(--free-move-cursor);
+}
+.free-studio .free-source-drag:hover,
+.free-studio .free-source-drag[data-dragging],
+.free-studio .free-source-drag:active {
+  background: #85402c;
+  box-shadow: 0 0 0 2px #cf886c75;
 }

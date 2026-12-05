@@ -168,7 +168,7 @@
 .has-region-template .row-name {
   display: flex;
   align-items: center;
-  justify-content: var(--header-align, center);
+  justify-content: var(--line-align, var(--header-align, center));
 }
 
 .has-region-template .row-header > .ink {

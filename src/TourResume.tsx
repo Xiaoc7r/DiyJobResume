@@ -42,6 +42,7 @@ export const TourResume = memo(function TourResume({
           fontFamily: fonts[s.font],
           "--accent": s.accent,
           "--ink": s.color,
+          "--body-align": s.justify ? "justify" : "start",
           "--header-align": s.headerAlign === "left" ? "left" : "center",
           "--tour-art-height": `${page?.height || 1165}px`,
         } as CSSProperties
@@ -59,6 +60,7 @@ export const TourResume = memo(function TourResume({
             <div
               className={`flow-row row-${line.kind} ${headers.has(line.id) ? "row-header" : ""}`}
               data-tour-line={line.kind}
+              data-line-align={line.align}
               style={{
                 ...rowStyle(line, s),
                 ...sourceContentStyle(designs(line)),

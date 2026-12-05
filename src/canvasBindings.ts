@@ -479,7 +479,7 @@ async function capturePaintNode(
     doc.template === "folio" || doc.template === "stamp"
       ? ["before", "after"]
       : doc.template === "academic" || doc.template === "reexam"
-        ? ["after"]
+        ? ["before", "after"]
         : [];
   for (const [i, outer] of rows.entries()) {
     const row = outer.querySelector<HTMLElement>(".row-section")!,
@@ -642,17 +642,27 @@ async function capturePaintNode(
       const rule = getComputedStyle(row, `::${side}`);
       const width = parseFloat(rule.width);
       const height = parseFloat(rule.height);
-      if (!Number.isFinite(width) || !(height > 0)) continue;
+      if (rule.display === "none" || !Number.isFinite(width) || !(height > 0))
+        continue;
+      const align = row.dataset.lineAlign;
+      const stampMark = doc.template === "stamp" && side === "after";
+      const onLeft =
+        side === "before"
+          ? !(doc.template === "stamp" && align === "left")
+          : (doc.template === "academic" || doc.template === "reexam") &&
+            align === "right";
       const centerY =
         doc.template === "folio" || doc.template === "stamp"
           ? ir.y + ir.h / 2
           : r.y + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2;
       rect(
         `${i}_${side}`,
-        doc.template === "stamp" && side === "after"
-          ? `${name} · 印记`
-          : `${name} · 延伸线`,
-        side === "before" ? r.x : r.x + r.w - width,
+        stampMark ? `${name} · 印记` : `${name} · 延伸线`,
+        stampMark && (align === "left" || align === "center")
+          ? ir.x + ir.w + parseFloat(s.columnGap)
+          : onLeft
+            ? r.x
+            : r.x + r.w - width,
         centerY - height / 2,
         width,
         height,
