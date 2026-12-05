@@ -43,7 +43,6 @@ import {
   kindLabels,
   uid,
   paginate,
-  currentPieces,
   moveGroupToBoundary,
   resolveDropBoundary,
   blockRange,
@@ -123,6 +122,8 @@ import {
   textRangeOf,
   selectedRows,
   outsideSelection,
+  capturePaperCaret,
+  restorePaperCaret,
 } from "./editorDom";
 const ProductTour = lazy(() =>
   import("./ProductTour").then((module) => ({ default: module.ProductTour })),
@@ -292,6 +293,7 @@ function SimpleInput({
 }
 function Editable({
   piece,
+  stale,
   template,
   contact,
   settings,
@@ -312,6 +314,7 @@ function Editable({
   header = false,
 }: {
   piece: Piece;
+  stale: boolean;
   design?: SourceDesign;
   freeMode?: boolean;
   header?: boolean;
@@ -331,30 +334,30 @@ function Editable({
   flashing?: boolean;
   allowDrop?: (id: string) => boolean;
 }) {
-  const el = useRef<HTMLDivElement>(null),
-    composing = useRef(false),
-    html = lineHtml(
-      piece.line,
-      piece.line.text.slice(piece.start, piece.end),
-      template,
-    );
+  const el = useRef<HTMLDivElement>(null);
+  const composing = useRef(false);
+  const renderedHtml = useRef("");
+  const text = piece.line.text.slice(piece.start, piece.end);
+  const html = lineHtml(piece.line, text, template);
   useLayoutEffect(() => {
+    const row = el.current;
+    // Keep the browser's edit intact until the new pagination is ready to read it.
+    if (!row || stale || composing.current) return;
     if (
-      el.current &&
-      !composing.current &&
-      editableText(el.current) !== piece.line.text.slice(piece.start, piece.end)
+      (renderedHtml.current !== html && row.innerHTML !== html) ||
+      editableText(row) !== text
     ) {
-      const offset =
-        document.activeElement === el.current ? cursorOffset(el.current) : null;
-      el.current.innerHTML = html;
-      if (offset !== null) placeCursor(el.current, offset);
+      const offset = document.activeElement === row ? cursorOffset(row) : null;
+      row.innerHTML = html;
+      if (offset !== null) placeCursor(row, offset);
     }
-    el.current?.querySelectorAll<HTMLElement>("code").forEach((code, i) => {
+    renderedHtml.current = html;
+    row.querySelectorAll<HTMLElement>("code").forEach((code, i) => {
       code.dataset.freeTag = String(i);
       code.removeAttribute("style");
       applySourceContentStyle(code, design?.tags?.[i]);
     });
-  }, [html, piece, design]);
+  }, [html, text, stale, design]);
   const flush = () => {
     if (el.current && !composing.current) onChange(editableText(el.current));
   };
@@ -552,6 +555,10 @@ export default function Studio() {
     y: number;
   } | null>(null);
   const view = preview?.doc ?? doc;
+  const viewLinesById = useMemo(
+    () => new Map(view.lines.map((line) => [line.id, line])),
+    [view.lines],
+  );
   const decoratedPages = useMemo(
     () =>
       view.freeform?.pages.map((page, index) =>
@@ -593,7 +600,7 @@ export default function Studio() {
     mdRef = useRef<HTMLTextAreaElement>(null),
     fileRef = useRef<HTMLInputElement>(null),
     editorRef = useRef<HTMLDivElement>(null);
-  const pendingCaret = useRef<{ id: string; offset: number } | null>(null);
+  const pendingCaret = useRef<ReturnType<typeof capturePaperCaret>>(null);
   const pendingSimpleCaret = useRef<{ id: string; offset: number } | null>(
     null,
   );
@@ -1043,21 +1050,11 @@ export default function Studio() {
         continued,
         designFor(line),
       );
-    const active = document.activeElement as HTMLElement;
-    if (!preview && active?.dataset.edit) {
-      const offset = cursorOffset(active);
-      if (offset !== null) {
-        let total = offset;
-        for (const part of document.querySelectorAll<HTMLElement>(
-          "[data-edit]",
-        )) {
-          if (part === active) break;
-          if (part.dataset.edit === active.dataset.edit)
-            total += part.textContent?.length || 0;
-        }
-        pendingCaret.current = { id: active.dataset.edit, offset: total };
-      }
-    }
+    const active = document.activeElement;
+    pendingCaret.current =
+      !preview && active instanceof HTMLElement
+        ? capturePaperCaret(active)
+        : null;
     setPages(
       paginate(
         view.lines,
@@ -1092,22 +1089,8 @@ export default function Studio() {
       }
     }
     const caret = pendingCaret.current;
-    if (!caret) return;
     pendingCaret.current = null;
-    const parts = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-edit]"),
-    ).filter((el) => el.dataset.edit === caret.id);
-    let offset = caret.offset;
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i],
-        length = part.textContent?.length || 0;
-      if (offset <= length || i === parts.length - 1) {
-        part.focus({ preventScroll: true });
-        placeCursor(part, Math.min(offset, length));
-        break;
-      }
-      offset -= length;
-    }
+    if (caret) restorePaperCaret(caret);
   }, [pages]);
   useLayoutEffect(() => {
     const el = workspace.current;
@@ -1968,7 +1951,7 @@ export default function Studio() {
     scale = 1,
     options: { hideDecorations?: boolean; layers?: LayerSvg } = {},
   ) => {
-    const pieces = currentPieces(pages[page] || [], view.lines);
+    const pieces = pages[page] || [];
     const visiblePictures = doc.pictures.flatMap((p) => {
       if (p.anchor) {
         let top = view.settings.top;
@@ -2044,6 +2027,7 @@ export default function Studio() {
           <Editable
             key={piece.line.id + "-" + piece.start}
             piece={piece}
+            stale={viewLinesById.get(piece.line.id) !== piece.line}
             freeMode={mode === "free"}
             design={designFor(piece.line)}
             header={headerIds.has(piece.line.id)}

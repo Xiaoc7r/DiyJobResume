@@ -244,3 +244,117 @@ test("typing on the paper keeps the caret after the inserted text", async ({
   expect(await caretOffset()).toBe(11);
   expect(errors).toEqual([]);
 });
+
+const paperEdit = ".paper-workspace [data-edit]";
+
+async function placeAtEnd(row: import("@playwright/test").Locator) {
+  return row.evaluate((el) => {
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    return { id: el.dataset.edit!, length: el.textContent!.length };
+  });
+}
+
+test("paper typing and IME retain the insertion point across a non-final page fragment", async ({
+  page,
+}) => {
+  const original = "甲".repeat(4400);
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  await page.getByLabel("Markdown 简历内容").fill(original);
+  const rows = page.locator(paperEdit);
+  await expect.poll(() => rows.count()).toBeGreaterThan(1);
+  const { id, length } = await placeAtEnd(rows.first());
+  const parts = page.locator(`${paperEdit}[data-edit="${id}"]`);
+  const assertCaret = async (inserted: string) =>
+    expect
+      .poll(() =>
+        parts.evaluateAll((elements) => {
+          const selection = getSelection()!;
+          const texts = elements.map((el) => el.textContent!);
+          const active = elements.findIndex((el) =>
+            el.contains(selection.anchorNode),
+          );
+          if (active < 0) return { text: texts.join(""), caret: -1 };
+          const range = document.createRange();
+          range.selectNodeContents(elements[active]);
+          range.setEnd(selection.anchorNode!, selection.anchorOffset);
+          return {
+            text: texts.join(""),
+            caret:
+              texts.slice(0, active).join("").length + range.toString().length,
+          };
+        }),
+      )
+      .toEqual({
+        text: original.slice(0, length) + inserted + original.slice(length),
+        caret: length + inserted.length,
+      });
+
+  let inserted = "";
+  for (const key of "abc") {
+    await page.keyboard.press(key);
+    inserted += key;
+    await assertCaret(inserted);
+  }
+  await page.keyboard.press("Backspace");
+  inserted = "ab";
+  await assertCaret(inserted);
+
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    for (const [draft, word] of [
+      ["nihao", "你好"],
+      ["shijie", "世界"],
+    ]) {
+      await cdp.send("Input.imeSetComposition", {
+        text: draft,
+        selectionStart: draft.length,
+        selectionEnd: draft.length,
+      });
+      await cdp.send("Input.insertText", { text: word });
+      inserted += word;
+      await assertCaret(inserted);
+    }
+  } finally {
+    await cdp.detach();
+  }
+});
+
+test("editing on paper refreshes template titles, entry cells and inline markup", async ({
+  page,
+}) => {
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  await page
+    .getByLabel("Markdown 简历内容")
+    .fill("## 教育背景\n\n### 公司\n\n正文");
+  await page.getByRole("button", { name: "使用黑调模板", exact: true }).click();
+
+  const heading = page.locator(`${paperEdit}.row-section`);
+  await placeAtEnd(heading);
+  await page.keyboard.insertText("资料");
+  await expect(heading.locator(".ink")).toHaveAttribute(
+    "data-title",
+    "教育背景资料",
+  );
+  expect(
+    await heading
+      .locator(".ink")
+      .evaluate((el) => getComputedStyle(el, "::after").content),
+  ).toBe('""');
+
+  const entry = page.locator(`${paperEdit}.row-entry`);
+  await placeAtEnd(entry);
+  await page.keyboard.insertText(" | 岗位");
+  await expect(entry.locator(".entry-cell")).toHaveText(["公司", "岗位"]);
+
+  const body = page.locator(`${paperEdit}.row-text`);
+  await placeAtEnd(body);
+  await page.keyboard.insertText(" **粗体**");
+  await expect(body.locator("strong")).toHaveText("粗体");
+  await page.keyboard.type("字");
+  await expect(body).toHaveText("正文 粗体字");
+});

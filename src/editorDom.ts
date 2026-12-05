@@ -106,3 +106,85 @@ export function outsideSelection(
   else suffix.collapse(false);
   return { prefix: prefix.cloneContents(), suffix: suffix.cloneContents() };
 }
+
+type PaperCaret = {
+  id: string;
+  text: string;
+  offset: number;
+  atFragmentStart: boolean;
+};
+
+function paperParts(id: string) {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      `[data-edit="${CSS.escape(id)}"]`,
+    ),
+  ];
+}
+
+export function capturePaperCaret(active: HTMLElement): PaperCaret | null {
+  const id = active.dataset.edit;
+  if (!id) return null;
+  const offset = cursorOffset(active);
+  if (offset === null) return null;
+  const parts = paperParts(id);
+  const activeIndex = parts.indexOf(active);
+  if (activeIndex < 0) return null;
+  const texts = parts.map((part) => part.textContent ?? "");
+  return {
+    id,
+    text: texts.join(""),
+    offset: texts.slice(0, activeIndex).join("").length + offset,
+    atFragmentStart: offset === 0,
+  };
+}
+
+// The rendered text can lose literal Markdown delimiters or entry separators.
+export function offsetAfterRendering(
+  before: string,
+  after: string,
+  offset: number,
+) {
+  if (before === after) return offset;
+  let prefix = 0;
+  while (
+    prefix < before.length &&
+    prefix < after.length &&
+    before[prefix] === after[prefix]
+  )
+    prefix++;
+  if (offset <= prefix) return offset;
+
+  let beforeEnd = before.length;
+  let afterEnd = after.length;
+  while (
+    beforeEnd > prefix &&
+    afterEnd > prefix &&
+    before[beforeEnd - 1] === after[afterEnd - 1]
+  ) {
+    beforeEnd--;
+    afterEnd--;
+  }
+  return offset >= beforeEnd
+    ? afterEnd + (offset - beforeEnd)
+    : Math.min(offset, afterEnd);
+}
+
+export function restorePaperCaret(caret: PaperCaret) {
+  const parts = paperParts(caret.id);
+  const texts = parts.map((part) => part.textContent ?? "");
+  let offset = offsetAfterRendering(caret.text, texts.join(""), caret.offset);
+  for (const [index, part] of parts.entries()) {
+    const length = texts[index].length;
+    if (
+      offset < length ||
+      (offset === length && !caret.atFragmentStart) ||
+      index === parts.length - 1
+    ) {
+      part.focus({ preventScroll: true });
+      placeCursor(part, Math.min(offset, length));
+      return;
+    }
+    offset -= length;
+  }
+}

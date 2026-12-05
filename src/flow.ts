@@ -763,28 +763,3 @@ export function paginate(
   }
   return pages;
 }
-
-// 分页结果存在 state 里，由 layout effect 重算，所以比 lines 慢一轮提交。
-// 输入后的第一次提交如果直接用旧片段渲染，Editable 会发现「DOM 文本 ≠ 片段文本」，
-// 拿旧内容覆盖刚输入的 DOM，并把光标钳回旧长度：
-//
-//   输入 "a"  → lines 已更新，pages 仍是旧的
-//   提交 #1  ┌ Editable：DOM "…a" ≠ 旧片段 "…"  → innerHTML 回滚成 "…"，光标被钳到末尾前
-//            └ 分页 effect：读到被钳过的光标偏移 → setPages(新)
-//   提交 #2  ┌ Editable：DOM "…" ≠ 新片段 "…a"  → innerHTML = "…a"，光标按偏小的偏移放回
-//            └ [pages] effect：再次按偏小的偏移放置
-//
-// 结果光标永远慢一拍，下一个字符插到上一个字符前面（输入 abc 得到 bca）。
-// 渲染前让片段指向最新行；末段的 end 跟着行尾走，分页重算前的这一轮按最新内容显示。
-export function currentPieces(page: Piece[], lines: readonly Line[]): Piece[] {
-  const byId = new Map(lines.map((line) => [line.id, line]));
-  return page.map((piece) => {
-    const line = byId.get(piece.line.id);
-    if (!line || line === piece.line) return piece;
-    return {
-      ...piece,
-      line,
-      end: piece.end === piece.line.text.length ? line.text.length : piece.end,
-    };
-  });
-}
