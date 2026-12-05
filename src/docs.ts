@@ -6,7 +6,7 @@ import {
   readResume,
   uid,
 } from "./flow";
-import type { Resume, Template } from "./flow";
+import type { Resume, Settings, Template } from "./flow";
 import { AGENT_TURNS_KEY, turnsKey } from "./agentHistory";
 
 // 多份简历存在同一个键里：避免每份简历各占一个 localStorage 键，
@@ -150,6 +150,34 @@ export class LibraryConflictError extends Error {
   }
 }
 
+// Treat an unset default and its saved value as the same draft across tabs.
+function settingsSignature(settings?: Settings) {
+  if (!settings || typeof settings !== "object") return settings;
+  const { justify, ...values } = settings;
+  return { ...values, justify: typeof justify === "boolean" ? justify : true };
+}
+
+function entrySignature(item?: DocEntry) {
+  if (!item) return undefined;
+  const { doc } = item;
+  const baseline = doc.freeformBaseline;
+  return JSON.stringify([
+    item.name,
+    {
+      ...doc,
+      settings: settingsSignature(doc.settings),
+      ...(baseline
+        ? {
+            freeformBaseline: {
+              ...baseline,
+              settings: settingsSignature(baseline.settings),
+            },
+          }
+        : {}),
+    },
+  ]);
+}
+
 // A different tab may have saved another resume since we loaded the library.
 // Merge independent edits; never silently replace a changed or deleted draft.
 export function mergeLibraryChanges(
@@ -160,15 +188,13 @@ export function mergeLibraryChanges(
   const before = new Map(base.items.map((item) => [item.id, item]));
   const ours = new Map(local.items.map((item) => [item.id, item]));
   const theirs = new Map(remote.items.map((item) => [item.id, item]));
-  const signature = (item: DocEntry | undefined) =>
-    item && JSON.stringify([item.name, item.doc]);
   const items: DocEntry[] = [];
   for (const id of new Set([...ours.keys(), ...theirs.keys()])) {
-    const original = signature(before.get(id)),
+    const original = entrySignature(before.get(id)),
       a = ours.get(id),
       b = theirs.get(id);
-    const left = signature(a),
-      right = signature(b);
+    const left = entrySignature(a),
+      right = entrySignature(b);
     if (
       left !== right &&
       right !== original &&

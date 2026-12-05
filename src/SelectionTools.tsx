@@ -111,7 +111,7 @@ export function SelectionTools({
           start = active.selectionStart,
           end = active.selectionEnd,
           first = active.value.slice(0, start).split("\n").length - 1,
-          last = active.value.slice(0, end).split("\n").length - 1;
+          last = active.value.slice(0, end - 1).split("\n").length - 1;
         next = {
           type: "md",
           element: active,
@@ -304,8 +304,9 @@ export function SelectionTools({
     setTarget(null);
   };
   const current = lines.find((l) => l.id === target?.ids[0])?.kind || "text";
+  const selectedIds = new Set(target?.ids);
   const selected = target
-    ? lines.filter((line) => target.ids.includes(line.id))
+    ? lines.filter((line) => selectedIds.has(line.id))
     : [];
   const aligned = (align?: LineAlignment) =>
     selected.length > 0 && selected.every((line) => line.align === align);

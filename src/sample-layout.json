@@ -275,9 +275,9 @@
     }
   ],
   "settings": {
+    "justify": true,
     "customCss": "",
     "headerAlign": "template",
-    "justify": true,
     "top": 30,
     "bottom": 30,
     "left": 42,

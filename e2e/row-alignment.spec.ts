@@ -20,7 +20,7 @@ test("line alignment persists through Markdown edits, templates, undo, reload an
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   const md = page.getByLabel("Markdown 简历内容");
   await md.fill(
-    "# 我的姓名\n手机 | 邮件\n\n## 工作经历\n### 公司 | 2025\n正文一\n正文二",
+    "# 我的姓名\n手机 | 邮件\n\n## 工作经历\n### 公司 | 2025\n正文一\n正文二\n正文三",
   );
   const tools = page.getByRole("toolbar", { name: "选中文字格式" });
   const setAlignment = async (label: string) => {
@@ -79,6 +79,24 @@ test("line alignment persists through Markdown edits, templates, undo, reload an
   await md.fill((await md.inputValue()).replace("我的姓名", "我的姓名修订"));
   await expect(paper.locator(".row-name")).toHaveText("我的姓名修订");
   await expect(paper.locator(".row-name")).toHaveCSS("text-align", "left");
+  await md.evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(
+      el.value.indexOf("正文一"),
+      el.value.indexOf("正文三"),
+    );
+    el.dispatchEvent(new Event("select", { bubbles: true }));
+  });
+  await setAlignment("居中");
+  await expect(
+    paper.getByText("正文一", { exact: true }).locator(".."),
+  ).toHaveCSS("text-align", "center");
+  await expect(
+    paper.getByText("正文二", { exact: true }).locator(".."),
+  ).toHaveCSS("text-align", "center");
+  await expect(
+    paper.getByText("正文三", { exact: true }).locator(".."),
+  ).toHaveCSS("text-align", "justify");
   await expect(page.getByRole("status").first()).toContainText("已保存");
   await page.reload();
   await expect(paper.locator(".row-name")).toHaveCSS("text-align", "left");
