@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { defaultPictures } from "./defaultPictures";
-import { textRangeOf } from "./editorDom";
+import { offsetAfterRendering, textRangeOf } from "./editorDom";
 import { editableText } from "./render";
 import { parseMarkdown, toMarkdown, initialResume, readResume } from "./flow";
 
@@ -44,4 +44,10 @@ describe("editing selection and whitespace regressions", () => {
     expect(copy.freeformBaseline).toEqual(doc.freeformBaseline);
     expect(copy.pictures.filter((p) => p.anchor)).toHaveLength(3);
   });
+});
+
+it("restores visual offsets when rendering collapses literal Markdown or separators", () => {
+  expect(offsetAfterRendering("原文 **粗体**后续", "原文 粗体后续", 9)).toBe(5);
+  expect(offsetAfterRendering("公司 | 岗位", "公司岗位", 7)).toBe(4);
+  expect(offsetAfterRendering("原文粗体后续", "原文粗体后续", 4)).toBe(4);
 });
