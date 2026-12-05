@@ -91,6 +91,7 @@ import { PreviewZoom } from "./PreviewZoom";
 import { ImageUploadDialog } from "./ImageUploadDialog";
 import { XiaohongshuIcon } from "./BrandIcons";
 import { FreeLoading } from "./FreeLoading";
+import { NoticeToast, useNotice } from "./NoticeToast";
 import { useHelpBeacon } from "./useHelpBeacon";
 
 import {
@@ -473,8 +474,8 @@ export default function Studio() {
   const [past, setPast] = useState<Resume[]>([]),
     [future, setFuture] = useState<Resume[]>([]),
     lastGroup = useRef({ key: "", time: 0 });
-  const [notice, setNotice] = useState(boot.notice),
-    [saved, setSaved] = useState("已保存到本机"),
+  const { notice, setNotice, dismissNotice } = useNotice(boot.notice);
+  const [saved, setSaved] = useState("已保存到本机"),
     [mode, setMode] = useState<"simple" | "md" | "free" | "maker">("simple"),
     [tab, setTab] = useState<"templates" | "modules">("templates");
   const [selected, setSelected] = useState(""),
@@ -2612,14 +2613,7 @@ export default function Studio() {
           </button>
         </div>
       </header>
-      {notice && !/^已(加入|应用|载入|导入)/.test(notice) && (
-        <div className="notice" role="status">
-          {notice}
-          <button aria-label="关闭提示" onClick={() => setNotice("")}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <NoticeToast notice={notice} onDismiss={dismissNotice} />
       {!editorOpen && (
         <button
           className="edge-tab edge-left"
@@ -2647,7 +2641,7 @@ export default function Studio() {
         </button>
       )}
       {mode === "maker" ? (
-        <Suspense fallback={<FreeLoading />}>
+        <Suspense fallback={<FreeLoading mode="模板制造" />}>
           <TemplateMaker
             key={makerSession}
             settings={doc.settings}
@@ -2692,6 +2686,7 @@ export default function Studio() {
             apiRef={freeApi}
             modeTabs={renderModeTabs()}
             onChange={updateFreeform}
+            onNotice={setNotice}
             renderPaper={renderPaper}
             sourcePageCount={pages.length}
             onUndo={undo}

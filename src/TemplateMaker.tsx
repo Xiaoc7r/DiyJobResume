@@ -195,8 +195,7 @@ export function TemplateMaker({
     [areas, setAreas] = useState(initial.regions);
   const [pages, setPages] = useState<Piece[][]>([[]]),
     [fontVersion, setFontVersion] = useState(0),
-    [saving, setSaving] = useState(false),
-    [error, setError] = useState("");
+    [saving, setSaving] = useState(false);
   const [scope, setScope] = useState<"section" | "header">("section"),
     [drawOffset, setDrawOffset] = useState(0);
   const current = useRef({ doc, name, id, areas });
@@ -412,7 +411,6 @@ export function TemplateMaker({
   const save = async () => {
     if (saving) return;
     setSaving(true);
-    setError("");
     try {
       apiRef.current?.flush();
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -431,7 +429,7 @@ export function TemplateMaker({
       localStorage.removeItem(MAKER_DRAFT_KEY);
       onSaved(items);
     } catch (err) {
-      setError(
+      onNotice(
         err instanceof DOMException && err.name === "QuotaExceededError"
           ? "本机空间不足，请减少图片大小后重试。"
           : (err as Error).message,
@@ -536,7 +534,6 @@ export function TemplateMaker({
           有元素超出设计区，仍可保存
         </small>
       )}
-      {error && <small role="alert">{error}</small>}
       <button
         className="maker-new"
         onClick={() => {
@@ -591,6 +588,7 @@ export function TemplateMaker({
   const renderPaper = (page: number, scale = 1) => (
     <article
       className="resume-paper template-blue has-template-art has-region-template maker-paper"
+      inert
       data-page={page}
       style={{
         ...paperStyle,
@@ -668,6 +666,7 @@ export function TemplateMaker({
           update({ ...current.current.doc, freeform }, transient)
         }
         onMode={() => {}}
+        onNotice={onNotice}
         workshop
         modeTabs={modeTabs}
         propertiesAddon={controls}

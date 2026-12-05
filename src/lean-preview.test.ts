@@ -154,6 +154,12 @@ describe("shared vector and detail preview", () => {
     expect(viewport.querySelector("article")).toBe(first);
     expect(viewport.querySelector("img")).toBe(image);
     expect(read).toHaveBeenCalledTimes(1);
+    const sheet = viewport.firstElementChild as HTMLElement;
+    const initialTransform = sheet.style.transform;
+    renderer.panBy(-35, -15);
+    expect(sheet.style.transform).not.toBe(initialTransform);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(viewport.querySelector("article")).toBe(first);
     expect(viewport.querySelector("[contenteditable]")).toBeNull();
     paper.querySelector("p")!.textContent = "已修改";
     renderer.render(viewport, page, bounds, layers, read, [{}]);

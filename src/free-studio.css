@@ -250,6 +250,19 @@
   inset: 0;
   z-index: 3;
 }
+.free-selection-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+.free-selection-frame polygon {
+  fill: rgb(184 117 89 / 12%);
+  stroke: rgb(156 86 59 / 65%);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
 .free-canvas-host .moveable-control-box {
   z-index: 5;
 }
@@ -390,20 +403,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.free-message {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 16px;
-  background: #fff4e2;
-  color: #805321;
-  font-size: 12px;
-  line-height: 1.65;
-}
-.free-message button {
-  padding: 2px 7px;
-  font-size: 11px;
 }
 .free-help {
   padding: 18px 22px;
@@ -664,7 +663,12 @@
   overflow: hidden;
   background: white;
   border: 1px solid #ded8d1;
-  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.free-detail-viewport[data-panning] {
+  cursor: grabbing;
 }
 .free-detail-viewport .resume-paper.detail-source {
   position: absolute;

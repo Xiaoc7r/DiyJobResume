@@ -88,7 +88,7 @@ import {
   workshopShapes,
   makeCanvasShape,
 } from "./workshopShapes";
-import { NumericInput } from "./interaction";
+import { NumericInput, trackPointer } from "./interaction";
 import { exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
 import { PreviewZoom } from "./PreviewZoom";
@@ -136,6 +136,7 @@ interface Props {
     pictures?: Picture[],
   ) => void;
   onMode: (mode: "simple" | "md") => void;
+  onNotice?: (message: string) => void;
   onRebuild?: () => void;
   modeTabs?: ReactNode;
   propertiesAddon?: ReactNode;
@@ -252,6 +253,7 @@ export default function FreeStudio({
   modeTabs,
   propertiesAddon,
   workshop = false,
+  onNotice,
   toolbarAddon,
   onWorkshopPoint,
   insertion,
@@ -311,6 +313,8 @@ export default function FreeStudio({
       top: number;
     } | null>(null);
   const emitted = useRef(doc.freeform);
+  // A late React commit of our own live preview must never reload the active canvas.
+  const workshopPreviews = useRef(new WeakSet<FreeDocument>());
   const loadAbort = useRef<AbortController | null>(null);
   const layerCache = useRef(new SceneLayerCache());
   const copyRequest = useRef(0);
@@ -326,6 +330,7 @@ export default function FreeStudio({
   };
   const publish = (data: FreeDocument, transient = false) => {
     const next = cloneData(data);
+    if (transient) workshopPreviews.current.add(next);
     emitted.current = next;
     emittedPictures.current = pendingPictures.current;
     onChangeRef.current(next, transient, pendingPictures.current);
@@ -333,9 +338,14 @@ export default function FreeStudio({
   const [brushWidth, setBrushWidth] = useState(2);
   const insertionRef = useRef(insertion);
   insertionRef.current = insertion;
+  const workshopPoint = useRef(onWorkshopPoint);
+  workshopPoint.current = onWorkshopPoint;
   const frontLayer = useRef<HTMLDivElement>(null);
   const backLayer = useRef<HTMLDivElement>(null);
   const detailPreview = useRef<HTMLDivElement>(null);
+  const detailPan = useRef<(() => void) | null>(null);
+  const selectionFrame = useRef<SVGPolygonElement>(null);
+  useEffect(() => () => detailPan.current?.(), []);
   const [detailZoom, setDetailZoom] = useState(0);
   const updateDetailPreview = useRef<() => void>(() => {});
   const [sourceSelection, setSourceSelection] =
@@ -345,8 +355,7 @@ export default function FreeStudio({
     toolRef = useRef<"select" | "hand" | "draw">("select");
   const [pageIndex, setPageIndex] = useState(0),
     [revision, setRevision] = useState(0),
-    [busy, setBusy] = useState(true),
-    [error, setError] = useState("");
+    [busy, setBusy] = useState(true);
   const [localZoom, setLocalZoom] = useState(0.75);
   const zoom = previewZoom ?? localZoom;
   const setZoom = (value: SetStateAction<number>) => {
@@ -432,6 +441,7 @@ export default function FreeStudio({
         sourcePageCount,
       ],
       detailZoom,
+      selected,
     );
   };
   useEffect(() => {
@@ -550,7 +560,7 @@ export default function FreeStudio({
       c.requestRenderAll();
     } catch {
       if (scene.current === c && !controller.signal.aborted)
-        setError("这页暂时无法打开。原始自由稿仍在，可从文件菜单下载备份。");
+        onNotice?.("这页暂时无法打开。原始自由稿仍在，可从文件菜单下载备份。");
     } finally {
       if (scene.current === c && loadAbort.current === controller) {
         loading.current = false;
@@ -758,7 +768,7 @@ export default function FreeStudio({
       clipboard.current = copies;
       if (duplicate && current()) await paste();
     } catch {
-      if (current()) setError("复制未完成，请重新选择元素后重试。");
+      if (current()) onNotice?.("复制未完成，请重新选择元素后重试。");
     } finally {
       if (
         multiple &&
@@ -780,7 +790,7 @@ export default function FreeStudio({
     try {
       objects = await cloneSceneObjects(clipboard.current);
     } catch {
-      if (current()) setError("粘贴未完成，请重新复制后重试。");
+      if (current()) onNotice?.("粘贴未完成，请重新复制后重试。");
       return;
     }
     if (!current()) {
@@ -942,7 +952,7 @@ export default function FreeStudio({
       file.size === 0 ||
       file.size > 15000000
     ) {
-      setError("请选择 15 MB 以内的 PNG、JPEG 或 WebP 图片。");
+      onNotice?.("请选择 15 MB 以内的 PNG、JPEG 或 WebP 图片。");
       return;
     }
     try {
@@ -977,7 +987,7 @@ export default function FreeStudio({
       optimized.scaleToWidth(Math.min(180, optimized.width));
       add([optimized], file.name);
     } catch {
-      if (current()) setError("图片未能读取，请换一张图片。");
+      if (current()) onNotice?.("图片未能读取，请换一张图片。");
     }
   };
   const insertTable = () => {
@@ -1148,7 +1158,7 @@ export default function FreeStudio({
       a.download = filename;
       a.click();
     } catch {
-      setError("导出失败，请下载可编辑备份后重试。");
+      onNotice?.("导出失败，请下载可编辑备份后重试。");
     } finally {
       if (flowRoot.current) flowRoot.current.style.cssText = "";
       setPrintPages([]);
@@ -1183,7 +1193,6 @@ export default function FreeStudio({
     if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
     setBusy(true);
-    setError("");
     try {
       commit();
       const data = model.current;
@@ -1226,7 +1235,7 @@ export default function FreeStudio({
       );
       if (alive.current) printResume(sourceDoc.name);
     } catch {
-      if (alive.current) setError("导出准备失败，请下载可编辑备份后重试。");
+      if (alive.current) onNotice?.("导出准备失败，请下载可编辑备份后重试。");
     } finally {
       exportInFlight.current = false;
       if (alive.current) setBusy(false);
@@ -1253,6 +1262,7 @@ export default function FreeStudio({
       height: page.height,
       backgroundColor: "#ffffff",
       preserveObjectStacking: true,
+      enablePointerEvents: workshop,
       moveCursor: elementMoveCursor,
       hoverCursor: elementMoveCursor,
       selectionColor: "#b8755915",
@@ -1261,7 +1271,13 @@ export default function FreeStudio({
     });
     scene.current = c;
     const invalidate = () => layerCache.current.invalidate();
+    let liveFrame = 0;
+    const stopLivePreview = () => {
+      cancelAnimationFrame(liveFrame);
+      liveFrame = 0;
+    };
     const modified = () => {
+      stopLivePreview();
       invalidate();
       commitRef.current();
     };
@@ -1303,12 +1319,26 @@ export default function FreeStudio({
       }
       // Read detail viewport geometry before writing any SVG layer DOM.
       updateDetailPreview.current();
+      const active = c.getActiveObject();
+      const points =
+        active?.visible && toolRef.current === "select"
+          ? active
+              .getCoords()
+              .map((point) => {
+                const screen = util.transformPoint(point, c.viewportTransform);
+                return screen.x + "," + screen.y;
+              })
+              .join(" ")
+          : "";
+      const frame = selectionFrame.current;
+      if (frame && frame.getAttribute("points") !== points)
+        frame.setAttribute("points", points);
       if (flowBase) {
         setSvgContent(backLayer.current, renderedLayers.current.background);
         setSvgContent(frontLayer.current, renderedLayers.current.foreground);
       }
       if (flowBase) {
-        if (toolRef.current !== "select") {
+        if (workshop || toolRef.current !== "select") {
           c.upperCanvasEl.style.clipPath = "";
           return;
         }
@@ -1373,7 +1403,6 @@ export default function FreeStudio({
       path.set({ ...base, id: crypto.randomUUID(), label: "手绘线条" });
       modified();
     });
-    let liveFrame = 0;
     const live = () => {
       if (!workshop || liveFrame) return;
       liveFrame = requestAnimationFrame(() => {
@@ -1384,6 +1413,17 @@ export default function FreeStudio({
     c.on("object:moving", live);
     c.on("object:scaling", live);
     c.on("object:rotating", live);
+    if (workshop) {
+      c.on("before:transform", ({ e }) => {
+        if (e instanceof PointerEvent && e.isPrimary)
+          c.upperCanvasEl.setPointerCapture(e.pointerId);
+      });
+      c.on("mouse:down", ({ e, target }) => {
+        if (target || toolRef.current === "hand") return;
+        const { x, y } = c.getScenePoint(e);
+        workshopPoint.current?.(x, y);
+      });
+    }
     c.on("object:moving", ({ target }) => {
       if (!snapRef.current) return;
       const p = model.current.pages[activePage.current],
@@ -1428,13 +1468,14 @@ export default function FreeStudio({
         h.style.top = guides.current.y * zoomRef.current + "px";
       }
     });
-    c.on("mouse:up", () =>
+    c.on("mouse:up", () => {
+      stopLivePreview();
       host.current
         ?.querySelectorAll<HTMLElement>(".free-guide")
         .forEach((el) => {
           el.style.display = "none";
-        }),
-    );
+        });
+    });
     void loadPage(0);
     return () => {
       commitRef.current();
@@ -1443,7 +1484,7 @@ export default function FreeStudio({
       clipboard.current.forEach((object) => object.dispose());
       clipboard.current = [];
       bindings.current.cancel();
-      cancelAnimationFrame(liveFrame);
+      stopLivePreview();
       clearTimeout(timer.current);
       apiRef.current = null;
       if (scene.current === c) scene.current = null;
@@ -1454,6 +1495,7 @@ export default function FreeStudio({
     if (
       !flowBase ||
       !doc.freeform ||
+      workshopPreviews.current.has(doc.freeform) ||
       (emitted.current === doc.freeform &&
         emittedPictures.current === doc.pictures)
     )
@@ -1488,7 +1530,7 @@ export default function FreeStudio({
             c.requestRenderAll();
           }
         })
-        .catch(() => setError("模板装饰未能更新，可切换模式后重试。"));
+        .catch(() => onNotice?.("模板装饰未能更新，可切换模式后重试。"));
     });
     return () => cancelAnimationFrame(frame);
   }, [
@@ -1565,7 +1607,7 @@ export default function FreeStudio({
         void loadPage(data.pages.length - 1);
     }
     if (sourcePageCount > 20)
-      setError(
+      onNotice?.(
         "自由模式最多支持20页，超出部分仍保留在简单编辑与 Markdown 中。",
       );
   }, [sourcePageCount]);
@@ -1699,7 +1741,7 @@ export default function FreeStudio({
   });
 
   const objects = (scene.current?.getObjects() || []) as Item[];
-  const overflows = objects.filter((o) => {
+  const overflowCount = objects.filter((o) => {
     const r = o.getBoundingRect();
     return (
       o.visible &&
@@ -1708,7 +1750,11 @@ export default function FreeStudio({
         r.left + r.width > page.width + 1 ||
         r.top + r.height > page.height + 1)
     );
-  });
+  }).length;
+  useEffect(() => {
+    if (!workshop && !busy && overflowCount > 0)
+      onNotice?.(`有 ${overflowCount} 个元素超出纸张，导出时会被裁切。`);
+  }, [busy, onNotice, overflowCount, workshop]);
   void revision;
   return (
     <div
@@ -1795,7 +1841,9 @@ export default function FreeStudio({
                             onClick={() => {
                               void insertIcon(
                                 name as keyof typeof iconSet,
-                              ).catch(() => setError("图标未能添加，请重试。"));
+                              ).catch(() =>
+                                onNotice?.("图标未能添加，请重试。"),
+                              );
                             }}
                           >
                             <Icon size={20} />
@@ -2260,18 +2308,6 @@ export default function FreeStudio({
             )}
           </div>
         </div>
-        {error && (
-          <div className="free-message" role="alert">
-            {error}
-            <button onClick={() => setError("")}>关闭</button>
-          </div>
-        )}
-        {overflows.length > 0 && (
-          <div className="free-message">
-            有 {overflows.length}{" "}
-            个元素超出纸张，导出时会被裁切。可调整位置，或移到其他页。
-          </div>
-        )}
         {help && (
           <div className="free-help">
             {workshop ? (
@@ -2337,15 +2373,7 @@ export default function FreeStudio({
             <div
               className={`free-canvas-host ${grid ? "with-grid" : ""} ${flowBase ? "with-source" : ""}`}
               onPointerDownCapture={(e) => {
-                if (workshop) {
-                  const box = e.currentTarget.getBoundingClientRect();
-                  onWorkshopPoint?.(
-                    (e.clientX - box.left) / zoomRef.current,
-                    (e.clientY - box.top) / zoomRef.current,
-                  );
-                  return;
-                }
-                if (!flowBase) return;
+                if (workshop || !flowBase) return;
                 const row = (e.target as HTMLElement).closest<HTMLElement>(
                   "[data-line]",
                 );
@@ -2383,11 +2411,21 @@ export default function FreeStudio({
               {flowBase && (
                 <div ref={frontLayer} className="free-front-scene" />
               )}
+              <svg
+                className="free-selection-frame"
+                aria-hidden="true"
+                width="100%"
+                height="100%"
+              >
+                <polygon ref={selectionFrame} />
+              </svg>
               <div className="free-guide free-guide-v" />
               <div className="free-guide free-guide-h" />
             </div>
           </div>
-          {busy && <FreeLoading overlay />}
+          {busy && (
+            <FreeLoading overlay mode={workshop ? "模板制造" : "自由模式"} />
+          )}
         </div>
       </main>
       {rightOpen &&
@@ -2458,8 +2496,45 @@ export default function FreeStudio({
                   <div
                     ref={detailPreview}
                     className="free-detail-viewport"
-                    aria-hidden="true"
-                    inert
+                    aria-label="拖动查看局部预览"
+                    role="group"
+                    tabIndex={0}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.preventDefault();
+                      const viewport = event.currentTarget;
+                      let { clientX: x, clientY: y } = event;
+                      detailPan.current?.();
+                      viewport.dataset.panning = "";
+                      detailPan.current = trackPointer(
+                        event,
+                        (move) => {
+                          detailRenderer.current?.panBy(
+                            move.clientX - x,
+                            move.clientY - y,
+                          );
+                          x = move.clientX;
+                          y = move.clientY;
+                        },
+                        () => {
+                          delete viewport.dataset.panning;
+                          detailPan.current = null;
+                        },
+                      );
+                    }}
+                    onKeyDown={(event) => {
+                      const offsets: Record<string, [number, number]> = {
+                        ArrowLeft: [24, 0],
+                        ArrowRight: [-24, 0],
+                        ArrowUp: [0, 24],
+                        ArrowDown: [0, -24],
+                      };
+                      const offset = offsets[event.key];
+                      if (!offset) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      detailRenderer.current?.panBy(...offset);
+                    }}
                   />
                 </div>
               )}
@@ -2957,7 +3032,7 @@ export default function FreeStudio({
                             )
                               patch({ link: value });
                             else
-                              setError(
+                              onNotice?.(
                                 "链接需以 https://、http:// 或 mailto: 开头。",
                               );
                           }}

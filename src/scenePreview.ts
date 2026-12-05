@@ -69,6 +69,51 @@ export class DetailRenderer {
   private source = document.createElement("div");
   private front = document.createElement("div");
   private keys: readonly unknown[] = [];
+  private selection?: object;
+  private zoom = 0;
+  private pan = { x: 0, y: 0 };
+  private position?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    sheetWidth: number;
+    sheetHeight: number;
+    scale: number;
+  };
+
+  panBy(dx: number, dy: number) {
+    this.pan.x += dx;
+    this.pan.y += dy;
+    this.updateTransform();
+  }
+
+  private updateTransform() {
+    const p = this.position;
+    if (!p) return;
+    const constrain = (
+      offset: number,
+      origin: number,
+      viewport: number,
+      sheet: number,
+    ) => {
+      const edge = viewport - sheet;
+      const min =
+        sheet > viewport
+          ? Math.min(0, edge, origin)
+          : Math.min(edge / 2, origin);
+      const max =
+        sheet > viewport
+          ? Math.max(0, edge, origin)
+          : Math.max(edge / 2, origin);
+      return Math.min(max - origin, Math.max(min - origin, offset));
+    };
+    this.pan.x = constrain(this.pan.x, p.x, p.width, p.sheetWidth);
+    this.pan.y = constrain(this.pan.y, p.y, p.height, p.sheetHeight);
+    const transform = `translate(${p.x + this.pan.x}px,${p.y + this.pan.y}px) scale(${p.scale})`;
+    if (this.sheet.style.transform !== transform)
+      this.sheet.style.transform = transform;
+  }
   render(
     viewport: HTMLElement,
     page: FreePage,
@@ -77,6 +122,7 @@ export class DetailRenderer {
     readSource: () => HTMLElement | null | undefined,
     keys: readonly unknown[],
     zoom = 0,
+    selection?: object,
   ) {
     const width = viewport.clientWidth,
       height = viewport.clientHeight;
@@ -89,16 +135,40 @@ export class DetailRenderer {
         Math.max(1, height - 24) / Math.max(1, bounds.height),
       );
     viewport.dataset.scale = String(scale);
+    if (
+      this.selection !== selection ||
+      this.zoom !== zoom ||
+      this.viewport !== viewport
+    ) {
+      this.selection = selection;
+      this.zoom = zoom;
+      this.pan = { x: 0, y: 0 };
+    }
     if (this.viewport !== viewport) {
       this.viewport = viewport;
       this.back.style.cssText = this.front.style.cssText =
         "position:absolute;inset:0;pointer-events:none";
       this.source.style.display = "contents";
+      this.sheet.inert = true;
+      this.sheet.style.cssText =
+        "position:absolute;transform-origin:0 0;pointer-events:none";
       this.sheet.replaceChildren(this.back, this.source, this.front);
       viewport.replaceChildren(this.sheet);
       this.keys = [];
     }
-    this.sheet.style.cssText = `position:absolute;width:${page.width}px;height:${page.height}px;background:${page.background};transform-origin:0 0;transform:translate(${width / 2 - (bounds.left + bounds.width / 2) * scale}px,${height / 2 - (bounds.top + bounds.height / 2) * scale}px) scale(${scale})`;
+    this.sheet.style.width = `${page.width}px`;
+    this.sheet.style.height = `${page.height}px`;
+    this.sheet.style.background = page.background;
+    this.position = {
+      width,
+      height,
+      scale,
+      sheetWidth: page.width * scale,
+      sheetHeight: page.height * scale,
+      x: width / 2 - (bounds.left + bounds.width / 2) * scale,
+      y: height / 2 - (bounds.top + bounds.height / 2) * scale,
+    };
+    this.updateTransform();
     setSvgContent(this.back, layers.background);
     setSvgContent(this.front, layers.foreground);
     if (
