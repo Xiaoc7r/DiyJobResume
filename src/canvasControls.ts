@@ -40,7 +40,7 @@ const configured = new WeakSet<FabricObject>();
 export function configureCanvasControls(object: FabricObject) {
   if (configured.has(object)) return;
   configured.add(object);
-  object.borderOpacityWhenMoving = 0.9;
+  object.hasBorders = false;
   const controls = { ...object.controls };
   for (const key of ["tl", "tr", "bl", "br"] as const) {
     controls[key] = new Control({

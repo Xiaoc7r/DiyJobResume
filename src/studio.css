@@ -158,21 +158,6 @@ a {
   border: 0;
   padding: 12px;
 }
-.notice {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 8px 14px;
-  background: #faf1df;
-  border-bottom: 1px solid #e8d6b4;
-  font-size: 12px;
-}
-.notice button {
-  padding: 2px;
-  background: transparent;
-  border: 0;
-}
 .workbench {
   display: flex;
   flex: 1;
@@ -1404,9 +1389,6 @@ a {
   .type-row strong {
     font-size: 11px;
   }
-  .notice {
-    font-size: 11px;
-  }
   .preview-toolbar {
     padding: 10px 12px;
   }
@@ -1448,7 +1430,7 @@ a {
     width: 210mm !important;
   }
   .app-header,
-  .notice,
+  .editor-toast,
   .editor-panel,
   .panel-resizer,
   .library-panel,

@@ -95,6 +95,10 @@
 .region-workshop {
   min-height: 0;
 }
+.region-workshop .free-source-paper {
+  pointer-events: none;
+  user-select: none;
+}
 .region-workshop .maker-save-controls {
   position: sticky;
   top: 0;
