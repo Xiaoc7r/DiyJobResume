@@ -7,6 +7,7 @@ import {
   applyTemplate,
   insertModule,
   paginate,
+  currentPieces,
   moveGroup,
   moveGroupToBoundary,
   snapToBlockBoundary,
@@ -43,6 +44,40 @@ describe("continuous document", () => {
     const lines = parseMarkdown("填充\n填充\n填充\n填充\n## 标题\n正文");
     const pages = paginate(lines, 100, measure);
     expect(pages[1].map((p) => p.line.text)).toEqual(["标题", "正文"]);
+  });
+  it("shows the latest line before the stale pages are repaginated", () => {
+    const text = "这是跨页段落".repeat(60),
+      lines = parseMarkdown(text),
+      pages = paginate(lines, 100, measure),
+      stale = pages.flat();
+    expect(stale.length).toBeGreaterThan(1);
+    // 分页还没重算：lines 已经带着新输入，片段仍指向旧行。
+    const typed = lines.map((line) => ({ ...line, text: line.text + "abc" })),
+      fresh = currentPieces(stale, typed);
+    expect(fresh.map((p) => p.line)).toEqual(
+      Array(stale.length).fill(typed[0]),
+    );
+    // 中间段的起止不变，只有末段的 end 跟到新的行尾，拼起来仍是完整的新文本。
+    expect(fresh.map((p) => p.line.text.slice(p.start, p.end)).join("")).toBe(
+      typed[0].text,
+    );
+    expect(fresh[0].start).toBe(0);
+    expect(fresh.slice(0, -1).map((p) => p.end)).toEqual(
+      stale.slice(0, -1).map((p) => p.end),
+    );
+    expect(fresh.at(-1)!.end).toBe(typed[0].text.length);
+  });
+  it("keeps pieces whose line is unchanged or missing", () => {
+    const lines = parseMarkdown("第一行\n第二行"),
+      page = paginate(lines, 100, measure)[0],
+      [first, second] = lines;
+    expect(currentPieces(page, lines)).toEqual(page);
+    const shorter = [{ ...first, text: "第一" }, second];
+    const fresh = currentPieces(page, shorter);
+    expect(fresh[0]).toMatchObject({ line: shorter[0], end: 2 });
+    expect(fresh[1]).toBe(page[1]);
+    expect(currentPieces(page, [])).toEqual(page);
+    expect(currentPieces([], lines)).toEqual([]);
   });
   it("ignores blank lines for page count", () =>
     expect(paginate(parseMarkdown("\n".repeat(100)), 100, measure)).toEqual([

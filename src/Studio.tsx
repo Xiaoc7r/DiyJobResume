@@ -43,6 +43,7 @@ import {
   kindLabels,
   uid,
   paginate,
+  currentPieces,
   moveGroupToBoundary,
   resolveDropBoundary,
   blockRange,
@@ -1967,7 +1968,7 @@ export default function Studio() {
     scale = 1,
     options: { hideDecorations?: boolean; layers?: LayerSvg } = {},
   ) => {
-    const pieces = pages[page] || [];
+    const pieces = currentPieces(pages[page] || [], view.lines);
     const visiblePictures = doc.pictures.flatMap((p) => {
       if (p.anchor) {
         let top = view.settings.top;

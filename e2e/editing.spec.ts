@@ -186,3 +186,61 @@ test("default sample keeps the supplied extended paper, crest and six canvas ele
   await expect(page.locator(".free-layer-foreground svg image")).toHaveCount(3);
   await expect(page.locator(".free-layer-background svg rect")).toHaveCount(2);
 });
+
+test("typing on the paper keeps the caret after the inserted text", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const row = page
+    .locator('.paper-workspace [data-edit][contenteditable="true"]')
+    .filter({ hasText: "计算机科学与技术" });
+  const caretOffset = () =>
+    row.evaluate((el) => {
+      const selection = getSelection()!;
+      if (!selection.rangeCount || !el.contains(selection.anchorNode))
+        return -1;
+      const prefix = document.createRange();
+      prefix.selectNodeContents(el);
+      prefix.setEnd(selection.anchorNode, selection.anchorOffset);
+      return prefix.toString().length;
+    });
+  const caretAtEnd = async () => {
+    const [offset, length] = await Promise.all([
+      caretOffset(),
+      row.evaluate((el) => el.textContent!.length),
+    ]);
+    return offset === length;
+  };
+  // macOS 上 Home/End 只滚动、不移动光标，统一用方向键定位。
+  const caretToEnd = async () => {
+    const length = await row.evaluate((el) => el.textContent!.length);
+    for (let i = 0; i < length; i++) await row.press("ArrowRight");
+  };
+  await row.click();
+  await row.press("ArrowLeft");
+  expect(await caretAtEnd()).toBe(false);
+  await caretToEnd();
+  expect(await caretAtEnd()).toBe(true);
+  await page.keyboard.type("abc");
+  await expect(row).toHaveText("计算机科学与技术abc");
+  expect(await caretAtEnd()).toBe(true);
+  await page.keyboard.insertText("d");
+  await expect(row).toHaveText("计算机科学与技术abcd");
+  expect(await caretAtEnd()).toBe(true);
+  await page.keyboard.press("Backspace");
+  await expect(row).toHaveText("计算机科学与技术abc");
+  expect(await caretAtEnd()).toBe(true);
+  await page.keyboard.type("de");
+  await expect(row).toHaveText("计算机科学与技术abcde");
+  expect(await caretAtEnd()).toBe(true);
+  // 行中插入：光标要停在刚插入的字后面，而不是被推到别处。
+  for (let i = 0; i < 3; i++) await row.press("ArrowLeft");
+  expect(await caretOffset()).toBe(10);
+  await page.keyboard.type("中");
+  await expect(row).toHaveText("计算机科学与技术ab中cde");
+  expect(await caretOffset()).toBe(11);
+  expect(errors).toEqual([]);
+});
