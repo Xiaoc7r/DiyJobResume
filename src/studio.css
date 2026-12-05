@@ -826,7 +826,7 @@ a {
   transform: skew(10deg);
 }
 .paper-row:has(.row-name) + .paper-row .row-text {
-  text-align: var(--header-align, center) !important;
+  text-align: var(--line-align, var(--header-align, center)) !important;
 }
 .paper-end {
   color: #99988f;
@@ -844,7 +844,7 @@ a {
 .resume-paper .row-contact,
 .measure-host .row-name,
 .measure-host .row-contact {
-  text-align: var(--header-align, center) !important;
+  text-align: var(--line-align, var(--header-align, center)) !important;
 }
 .floating-picture {
   position: absolute;

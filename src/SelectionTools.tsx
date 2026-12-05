@@ -4,13 +4,17 @@ import {
   Italic,
   Underline,
   Strikethrough,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Check,
   Link2,
   List,
   ListOrdered,
   Columns2,
   X,
 } from "lucide-react";
-import type { Kind, Line } from "./flow";
+import type { Kind, Line, LineAlignment } from "./flow";
 import { changeMarkdownKind, markMarkdown, validLink } from "./formatting";
 import type { TextMark } from "./formatting";
 import { ColorControl } from "./ColorControl";
@@ -30,6 +34,12 @@ export const paragraphOptions: { kind: Kind; label: string }[] = [
   { kind: "h5", label: "五级标题" },
   { kind: "h6", label: "六级标题" },
 ];
+const alignmentOptions = [
+  { value: "left", label: "左对齐", Icon: AlignLeft },
+  { value: "center", label: "居中", Icon: AlignCenter },
+  { value: "right", label: "右对齐", Icon: AlignRight },
+] as const;
+
 type Target =
   | {
       type: "md";
@@ -54,6 +64,7 @@ export function SelectionTools({
   lines,
   onSource,
   onKind,
+  onAlign,
   onColumns,
   onRichChange,
   defaultColor = "#171717",
@@ -68,6 +79,7 @@ export function SelectionTools({
   ) => void;
   defaultColor?: string;
   onKind: (ids: string[], kind: Kind) => void;
+  onAlign: (ids: string[], align?: LineAlignment) => void;
   onColumns: (id: string, count: number) => void;
 }) {
   const [target, setTarget] = useState<Target | null>(null),
@@ -75,7 +87,7 @@ export function SelectionTools({
     [linkOpen, setLinkOpen] = useState(false),
     [url, setUrl] = useState("https://"),
     [error, setError] = useState(""),
-    [columns, setColumns] = useState(false);
+    [menu, setMenu] = useState<"alignment" | "columns" | null>(null);
   const colorOpen = useRef(false);
   const [textColor, setTextColor] = useState(defaultColor);
   const refs = useRef({ lines, linkOpen, defaultColor });
@@ -99,7 +111,7 @@ export function SelectionTools({
           start = active.selectionStart,
           end = active.selectionEnd,
           first = active.value.slice(0, start).split("\n").length - 1,
-          last = active.value.slice(0, end).split("\n").length - 1;
+          last = active.value.slice(0, end - 1).split("\n").length - 1;
         next = {
           type: "md",
           element: active,
@@ -160,6 +172,12 @@ export function SelectionTools({
           }
         }
       }
+      if (
+        !next ||
+        next.element !== saved.current?.element ||
+        next.ids.join() !== saved.current?.ids.join()
+      )
+        setMenu(null);
       saved.current = next;
       setTarget(next);
       if (next?.type === "rich") {
@@ -189,6 +207,7 @@ export function SelectionTools({
     document.addEventListener("pointerup", refresh);
     const hide = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setMenu(null);
         setTarget(null);
         setLinkOpen(false);
       }
@@ -281,9 +300,22 @@ export function SelectionTools({
     if (t.type === "md")
       sourceAction(changeMarkdownKind(t.element.value, t.start, t.end, kind));
     else onKind(t.ids, kind);
+    setMenu(null);
     setTarget(null);
   };
   const current = lines.find((l) => l.id === target?.ids[0])?.kind || "text";
+  const selectedIds = new Set(target?.ids);
+  const selected = target
+    ? lines.filter((line) => selectedIds.has(line.id))
+    : [];
+  const aligned = (align?: LineAlignment) =>
+    selected.length > 0 && selected.every((line) => line.align === align);
+  const AlignmentIcon =
+    alignmentOptions.find(({ value }) => aligned(value))?.Icon || AlignLeft;
+  const selectAlignment = (align?: LineAlignment) => {
+    if (saved.current) onAlign(saved.current.ids, align);
+    setMenu(null);
+  };
   return (
     <>
       {target && !linkOpen && (
@@ -342,10 +374,57 @@ export function SelectionTools({
           >
             <Strikethrough size={16} />
           </button>
+          <div className="columns-action">
+            <button
+              type="button"
+              aria-label="行对齐"
+              title="行对齐"
+              aria-expanded={menu === "alignment"}
+              aria-controls="selection-alignment"
+              onClick={() => setMenu(menu === "alignment" ? null : "alignment")}
+            >
+              <AlignmentIcon size={16} />
+            </button>
+            {menu === "alignment" && (
+              <div
+                id="selection-alignment"
+                role="group"
+                aria-label="行对齐方式"
+                className={
+                  target.y > window.innerHeight - 150
+                    ? "columns-menu alignment-menu opens-up"
+                    : "columns-menu alignment-menu"
+                }
+              >
+                {alignmentOptions.map(({ value, label, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={aligned(value)}
+                    onClick={() => selectAlignment(value)}
+                  >
+                    <Icon size={15} /> {label}
+                    {aligned(value) && (
+                      <Check size={14} className="alignment-check" />
+                    )}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-pressed={aligned()}
+                  onClick={() => selectAlignment()}
+                >
+                  跟随版式
+                  {aligned() && <Check size={14} className="alignment-check" />}
+                </button>
+              </div>
+            )}
+          </div>
           <button
             aria-label="添加链接"
             title="添加链接"
             onClick={() => {
+              setMenu(null);
               setLinkOpen(true);
               setUrl("https://");
               setError("");
@@ -403,18 +482,18 @@ export function SelectionTools({
             <button
               aria-label="左右布局"
               title="左右布局"
-              onClick={() => setColumns(!columns)}
+              onClick={() => setMenu(menu === "columns" ? null : "columns")}
             >
               <Columns2 size={17} />
             </button>
-            {columns && (
+            {menu === "columns" && (
               <div className="columns-menu">
                 {[1, 2, 3].map((n) => (
                   <button
                     key={n}
                     onClick={() => {
                       if (target.ids[0]) onColumns(target.ids[0], n);
-                      setColumns(false);
+                      setMenu(null);
                       setTarget(null);
                     }}
                   >

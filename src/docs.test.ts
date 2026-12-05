@@ -45,6 +45,29 @@ describe("resume library", () => {
       "另一标签的新名字",
     ]);
   });
+  it("keeps a tab writable after another tab saves the new alignment default", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const { library } = loadLibrary();
+    const legacy = structuredClone(library);
+    delete legacy.items[0].doc.settings.justify;
+    store.setItem(DOCS_KEY, JSON.stringify(legacy));
+    const active = loadLibrary().library;
+    const other = structuredClone(active);
+    const { justify, ...settings } = other.items[0].doc.settings;
+    other.items[0].doc.settings = { ...settings, justify };
+    store.setItem(DOCS_KEY, JSON.stringify(other));
+
+    active.items[0].name = "本标签的新名字";
+    expect(saveLibrary(active).items[0].name).toBe("本标签的新名字");
+
+    other.items[0].name = active.items[0].name;
+    other.items[0].doc.settings.justify = false;
+    store.setItem(DOCS_KEY, JSON.stringify(other));
+    active.items[0].name = "并发修改";
+    expect(() => saveLibrary(active)).toThrow(LibraryConflictError);
+  });
+
   it("does not overwrite a conflicting or externally deleted library", () => {
     const store = memoryStorage();
     vi.stubGlobal("localStorage", store);

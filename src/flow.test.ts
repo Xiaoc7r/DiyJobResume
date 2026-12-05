@@ -240,3 +240,25 @@ it("reading an older source-only draft does not add the example decorations", ()
   delete old.freeform;
   expect(readResume(old).freeform).toBeUndefined();
 });
+
+it("preserves explicit row alignment across Markdown changes and validated backups", () => {
+  const doc = initialResume("blank");
+  doc.lines = parseMarkdown("# 姓名\n## 教育背景\n正文");
+  doc.lines[0].align = "left";
+  doc.lines[1].align = "center";
+  doc.lines[2].align = "right";
+  const updated = parseMarkdown("# 修改姓名\n## 教育背景\n正文", doc.lines);
+  expect(updated.map((line) => line.align)).toEqual([
+    "left",
+    "center",
+    "right",
+  ]);
+  const backup = JSON.parse(JSON.stringify({ ...doc, lines: updated }));
+  expect(readResume(backup).lines.map((line) => line.align)).toEqual([
+    "left",
+    "center",
+    "right",
+  ]);
+  backup.lines[0].align = "invalid";
+  expect(readResume(backup).lines[0].align).toBeUndefined();
+});

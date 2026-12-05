@@ -35,17 +35,19 @@ export function setElementSize(
   });
 }
 
+export const elementMoveCursor = "var(--free-move-cursor, move)";
 const configured = new WeakSet<FabricObject>();
 export function configureCanvasControls(object: FabricObject) {
   if (configured.has(object)) return;
   configured.add(object);
+  object.borderOpacityWhenMoving = 0.9;
   const controls = { ...object.controls };
   for (const key of ["tl", "tr", "bl", "br"] as const) {
     controls[key] = new Control({
       ...controls[key],
       actionName: "drag",
       actionHandler: controlsUtils.dragHandler,
-      cursorStyleHandler: () => "move",
+      cursorStyleHandler: () => elementMoveCursor,
     });
   }
   const sides = {
@@ -114,7 +116,7 @@ export function configureCanvasControls(object: FabricObject) {
     sizeY: 12,
     actionName: "drag",
     actionHandler: controlsUtils.dragHandler,
-    cursorStyle: "move",
+    cursorStyle: elementMoveCursor,
     render(ctx, x, y) {
       ctx.save();
       ctx.strokeStyle = "#b87559aa";

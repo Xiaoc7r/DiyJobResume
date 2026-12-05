@@ -38,11 +38,18 @@ export type Template =
   | "stamp"
   | "prism"
   | "moon";
+export type LineAlignment = "left" | "center" | "right";
+
+function isLineAlignment(value: unknown): value is LineAlignment {
+  return value === "left" || value === "center" || value === "right";
+}
+
 export interface Line {
   id: string;
   kind: Kind;
   text: string;
   order?: number;
+  align?: LineAlignment;
 }
 export interface Picture {
   background?: string;
@@ -203,6 +210,7 @@ export const templates: {
 ];
 export const visibleTemplates = templates.filter((t) => t.id !== "reexam");
 export const defaultSettings = (): Settings => ({
+  justify: true,
   customCss: "",
   headerAlign: "center",
   top: 30,
@@ -226,11 +234,11 @@ export const defaultSettings = (): Settings => ({
   },
 });
 export const kindLabels: Record<Kind, string> = {
-  name: "姓名 / 表头",
-  section: "板块标题",
-  entry: "经历信息",
+  name: "一级标题（表头）",
+  section: "二级标题（板块）",
+  entry: "三级标题",
   text: "正文",
-  bullet: "要点",
+  bullet: "无序列表",
   blank: "空行",
   ordered: "有序列表",
   h4: "四级标题",
@@ -280,6 +288,10 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     }
     return { id: uid(), kind, text };
   });
+  const reuseLayout = (next: Line, existing: Line) => {
+    next.id = existing.id;
+    if (existing.align) next.align = existing.align;
+  };
   let a = 0;
   while (
     a < parsed.length &&
@@ -287,7 +299,7 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     parsed[a].kind === previous[a].kind &&
     parsed[a].text === previous[a].text
   ) {
-    parsed[a].id = previous[a].id;
+    reuseLayout(parsed[a], previous[a]);
     a++;
   }
   let b = parsed.length - 1,
@@ -298,11 +310,11 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     parsed[b].kind === previous[c].kind &&
     parsed[b].text === previous[c].text
   ) {
-    parsed[b].id = previous[c].id;
+    reuseLayout(parsed[b], previous[c]);
     b--;
     c--;
   }
-  for (let i = a; i <= Math.min(b, c); i++) parsed[i].id = previous[i].id;
+  for (let i = a; i <= Math.min(b, c); i++) reuseLayout(parsed[i], previous[i]);
   return parsed;
 }
 export const toMarkdown = (lines: Line[]) =>
@@ -581,6 +593,7 @@ export function readResume(raw: unknown): Resume {
       id,
       kind: l.kind,
       text: l.text,
+      ...(isLineAlignment(l.align) ? { align: l.align } : {}),
       ...(l.kind === "ordered"
         ? { order: Math.max(1, Math.floor(numeric(l.order, 1, 1, 9999))) }
         : {}),
@@ -598,7 +611,7 @@ export function readResume(raw: unknown): Resume {
   d.color = hex(s.color, d.color);
   d.accent = hex(s.accent, d.accent);
   d.font = ["sans", "serif", "nunito"].includes(s.font) ? s.font : "sans";
-  if (s.justify !== undefined) d.justify = s.justify === true;
+  if (typeof s.justify === "boolean") d.justify = s.justify;
   d.headerAlign = ["template", "left", "center"].includes(s.headerAlign)
     ? s.headerAlign
     : "template";

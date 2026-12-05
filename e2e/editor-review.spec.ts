@@ -93,8 +93,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
   await page.evaluate(() => document.fonts.ready);
   await expect(
     page.getByRole("button", { name: "正文两端对齐", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: "正文两端对齐", exact: true }).click();
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.locator(".paper-workspace .row-text:not(.row-header)").first(),
   ).toHaveCSS("text-align", "justify");
@@ -102,6 +101,9 @@ test("toolbar is centered, purple rules run through the title center, and theme 
   await expect(
     page.getByRole("button", { name: "正文两端对齐", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page.locator(".paper-workspace .row-text:not(.row-header)").first(),
+  ).toHaveCSS("text-align", "start");
   await page.getByRole("button", { name: "使用紫图模板", exact: true }).click();
   await expect(page.locator(".paper-workspace .row-section").first()).toHaveCSS(
     "display",

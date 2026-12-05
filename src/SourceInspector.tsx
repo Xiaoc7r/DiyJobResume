@@ -55,10 +55,14 @@ export function SourceInspector({
               origin={false}
               throttleDrag={0}
               throttleResize={0}
+              onDragStart={() =>
+                handle.current?.setAttribute("data-dragging", "")
+              }
               onDrag={({ target, beforeTranslate }) => {
                 target.style.transform = `translate(${beforeTranslate[0]}px,${beforeTranslate[1]}px)`;
               }}
               onDragEnd={({ lastEvent }) => {
+                handle.current?.removeAttribute("data-dragging");
                 if (lastEvent)
                   onFrame({
                     dx: lastEvent.beforeTranslate[0],

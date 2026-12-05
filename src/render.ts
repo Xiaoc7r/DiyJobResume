@@ -210,5 +210,6 @@ export function rowStyle(line: Line, s: Settings, continued = false) {
     paddingTop: continued ? 0 : t.before,
     paddingBottom: t.after,
     lineHeight: s.lineHeight,
+    ...(line.align ? { "--line-align": line.align } : {}),
   };
 }

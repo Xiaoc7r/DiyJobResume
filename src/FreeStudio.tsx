@@ -108,7 +108,11 @@ import {
   pictureBackground,
 } from "./canvasBindings";
 import { pageWithTemplateArt } from "./canvasBindingModel";
-import { configureCanvasControls, setElementSize } from "./canvasControls";
+import {
+  configureCanvasControls,
+  elementMoveCursor,
+  setElementSize,
+} from "./canvasControls";
 import type { Picture } from "./flow";
 
 type Item = FabricObject & {
@@ -179,7 +183,6 @@ const base = {
   originY: "top" as const,
   cornerColor: "#b8755970",
   borderColor: "#b8755980",
-  borderOpacityWhenMoving: 0.35,
   cornerStyle: "circle" as const,
   transparentCorners: true,
   cornerSize: 7,
@@ -1250,6 +1253,8 @@ export default function FreeStudio({
       height: page.height,
       backgroundColor: "#ffffff",
       preserveObjectStacking: true,
+      moveCursor: elementMoveCursor,
+      hoverCursor: elementMoveCursor,
       selectionColor: "#b8755915",
       selectionBorderColor: "#b8755980",
       enableRetinaScaling: true,

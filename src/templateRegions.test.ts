@@ -111,6 +111,8 @@ describe("reusable template regions", () => {
       true,
     );
     delete doc.settings.justify;
-    expect(readResume(doc).settings.justify).toBeUndefined();
+    expect(readResume(doc).settings.justify).toBe(true);
+    doc.settings.justify = false;
+    expect(readResume(doc).settings.justify).toBe(false);
   });
 });

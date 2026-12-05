@@ -198,6 +198,11 @@ test("dragging the original text uses shared geometry and undo, without replacin
   expect(box).toBeTruthy();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.down();
+  await expect(handle).toHaveAttribute("data-dragging", "");
+  await expect(handle).toHaveCSS("background-color", "rgb(133, 64, 44)");
+  expect(await handle.evaluate((el) => getComputedStyle(el).cursor)).toContain(
+    "data:image/svg+xml",
+  );
   await page.mouse.move(
     box!.x + box!.width / 2 + 45,
     box!.y + box!.height / 2 + 20,

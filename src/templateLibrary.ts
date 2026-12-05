@@ -70,6 +70,7 @@ export function applyUserTemplate(doc: Resume, template: UserTemplate): Resume {
     templateStyle: style,
     settings: {
       ...(style.regions ? doc.settings : settings),
+      justify: doc.settings.justify,
       headerAlign: doc.settings.headerAlign,
       customCss: doc.settings.customCss,
     },
