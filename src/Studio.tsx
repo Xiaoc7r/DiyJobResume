@@ -130,6 +130,22 @@ const ProductTour = lazy(() =>
   import("./ProductTour").then((module) => ({ default: module.ProductTour })),
 );
 const FreeStudio = lazy(() => import("./FreeStudio"));
+const typePanelRows = (
+  [
+    "name",
+    "section",
+    "text",
+    "bullet",
+    "ordered",
+    "entry",
+    "h4",
+    "h5",
+    "h6",
+  ] as const
+).map((kind) => ({
+  kind,
+  label: kind === "text" ? "简历正文" : kindLabels[kind],
+}));
 const AgentPanel = lazy(() =>
   import("./AgentPanel").then((module) => ({ default: module.AgentPanel })),
 );
@@ -2612,8 +2628,8 @@ export default function Studio() {
             {exportBusy ? "准备导出…" : "导出 PDF"}
           </button>
         </div>
+        <NoticeToast notice={notice} onDismiss={dismissNotice} />
       </header>
-      <NoticeToast notice={notice} onDismiss={dismissNotice} />
       {!editorOpen && (
         <button
           className="edge-tab edge-left"
@@ -3335,6 +3351,7 @@ export default function Studio() {
           lines={doc.lines}
           defaultColor={doc.settings.color}
           onRichChange={syncSimple}
+          onOpenTypes={() => setModal("type")}
           onSource={(value, start, end, focus = true) => {
             if (value === toMarkdown(ref.current.lines)) return;
             historyUpdate(
@@ -3587,17 +3604,13 @@ export default function Studio() {
                   <span>上间距</span>
                   <span>下间距</span>
                   <span>字号</span>
-                  {(
-                    Object.keys(
-                      doc.settings.types,
-                    ) as (keyof Settings["types"])[]
-                  ).map((k) => (
+                  {typePanelRows.map(({ kind: k, label }) => (
                     <div className="type-row" key={k}>
-                      <strong>{kindLabels[k]}</strong>
+                      <strong>{label}</strong>
                       {(["before", "after", "size"] as const).map((field) => (
                         <NumericInput
                           key={field}
-                          label={`${kindLabels[k]}${field === "before" ? "上间距" : field === "after" ? "下间距" : "字号"}`}
+                          label={`${label}${field === "before" ? "上间距" : field === "after" ? "下间距" : "字号"}`}
                           value={doc.settings.types[k][field]}
                           min={field === "size" ? 1 : 0}
                           max={field === "size" ? 300 : 40}

@@ -119,12 +119,55 @@ test("new documents default to justified body text and show the spacing labels",
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "间距与字号", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "间距与字号", exact: true });
-  for (const label of [
+  await expect(dialog.locator(".type-row strong")).toHaveText([
     "一级标题（表头）",
     "二级标题（板块）",
-    "三级标题",
+    "简历正文",
     "无序列表",
     "有序列表",
-  ])
-    await expect(dialog.getByText(label, { exact: true })).toBeVisible();
+    "三级标题",
+    "四级标题",
+    "五级标题",
+    "六级标题",
+  ]);
+});
+
+test("selection toolbar shares a menu for headings and lists and exposes spacing in both source modes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  const md = page.getByLabel("Markdown 简历内容");
+  await md.fill("# 姓名\n\n## 工作经历\n第一项\n第二项");
+  await md.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(el.value.indexOf("第一项"), el.value.length);
+    el.dispatchEvent(new Event("select", { bubbles: true }));
+  });
+  const tools = page.getByRole("toolbar", { name: "选中文字格式" });
+  const type = tools.getByRole("button", { name: "文本类型" });
+  await type.click();
+  await tools.getByRole("button", { name: "有序列表", exact: true }).click();
+  await expect(md).toHaveValue(/1\. 第一项\n2\. 第二项$/);
+  await page.getByRole("tab", { name: "简单编辑", exact: true }).click();
+  await selectText(page.locator("[data-simple]").filter({ hasText: "第一项" }));
+  await expect(type).toHaveText("有序列表");
+  await type.click();
+  const ordered = tools.getByRole("button", { name: "有序列表", exact: true });
+  await expect(ordered).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(type).toBeFocused();
+  await expect(type).toHaveAttribute("aria-expanded", "false");
+  await type.press("Enter");
+  await tools.getByRole("button", { name: "无序列表", exact: true }).click();
+  await expect(page.locator(".paper-workspace .row-bullet")).toHaveText(
+    "第一项",
+  );
+  await selectText(page.locator("[data-simple]").filter({ hasText: "第一项" }));
+  await tools.getByRole("button", { name: "左右布局" }).click();
+  await expect(tools.getByRole("button", { name: "普通段落" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await tools.getByRole("button", { name: "间距与字号" }).click();
+  await expect(page.getByRole("dialog", { name: "间距与字号" })).toBeVisible();
 });

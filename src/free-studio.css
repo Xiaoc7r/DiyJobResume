@@ -146,6 +146,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   background: #f8f7f4;
   padding: 10px 14px;
