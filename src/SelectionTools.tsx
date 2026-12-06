@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bold,
   Italic,
@@ -8,10 +8,10 @@ import {
   AlignCenter,
   AlignRight,
   Check,
+  ChevronDown,
   Link2,
-  List,
-  ListOrdered,
   Columns2,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import type { Kind, Line, LineAlignment } from "./flow";
@@ -39,6 +39,82 @@ const alignmentOptions = [
   { value: "center", label: "居中", Icon: AlignCenter },
   { value: "right", label: "右对齐", Icon: AlignRight },
 ] as const;
+const textTypes = [
+  ...paragraphOptions,
+  { kind: "bullet", label: "无序列表" },
+  { kind: "ordered", label: "有序列表" },
+] satisfies typeof paragraphOptions;
+const columnOptions = [
+  { count: 1, label: "普通段落" },
+  { count: 2, label: "左右两栏" },
+  { count: 3, label: "左 · 中 · 右三栏" },
+];
+
+type Menu = "kind" | "alignment" | "columns";
+
+function SelectionMenu({
+  name,
+  label,
+  expanded,
+  onToggle,
+  trigger,
+  options,
+  position,
+}: {
+  name: Menu;
+  label: string;
+  expanded: boolean;
+  onToggle: () => void;
+  trigger: ReactNode;
+  options: {
+    label: string;
+    selected?: boolean;
+    icon?: ReactNode;
+    apply: () => void;
+  }[];
+  position: { top: number; height: number };
+}) {
+  const id = `selection-${name}`;
+  const below = window.innerHeight - position.top - position.height - 12;
+  const above = position.top - 12;
+  const opensUp = below < options.length * 28 + 10 && above > below;
+  return (
+    <div className={`selection-action selection-action-${name}`}>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        {trigger}
+      </button>
+      {expanded && (
+        <div
+          id={id}
+          role="group"
+          aria-label={label}
+          className={`selection-menu ${opensUp ? "opens-up" : ""}`}
+          style={{ maxHeight: opensUp ? above : below }}
+        >
+          {options.map(({ label, selected, icon, apply }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={selected}
+              onClick={apply}
+            >
+              {icon}
+              {label}
+              {selected && <Check size={13} className="selection-menu-check" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type Target =
   | {
@@ -66,6 +142,7 @@ export function SelectionTools({
   onKind,
   onAlign,
   onColumns,
+  onOpenTypes,
   onRichChange,
   defaultColor = "#171717",
 }: {
@@ -81,14 +158,16 @@ export function SelectionTools({
   onKind: (ids: string[], kind: Kind) => void;
   onAlign: (ids: string[], align?: LineAlignment) => void;
   onColumns: (id: string, count: number) => void;
+  onOpenTypes: () => void;
 }) {
   const [target, setTarget] = useState<Target | null>(null),
     saved = useRef<Target | null>(null),
     [linkOpen, setLinkOpen] = useState(false),
     [url, setUrl] = useState("https://"),
     [error, setError] = useState(""),
-    [menu, setMenu] = useState<"alignment" | "columns" | null>(null);
+    [menu, setMenu] = useState<Menu | null>(null);
   const colorOpen = useRef(false);
+  const toolbar = useRef<HTMLDivElement>(null);
   const [textColor, setTextColor] = useState(defaultColor);
   const refs = useRef({ lines, linkOpen, defaultColor });
   refs.current = { lines, linkOpen, defaultColor };
@@ -205,21 +284,40 @@ export function SelectionTools({
     document.addEventListener("selectionchange", refresh);
     document.addEventListener("select", refresh, true);
     document.addEventListener("pointerup", refresh);
-    const hide = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenu(null);
-        setTarget(null);
-        setLinkOpen(false);
-      }
-    };
-    document.addEventListener("keydown", hide);
     return () => {
       document.removeEventListener("selectionchange", refresh);
       document.removeEventListener("select", refresh, true);
       document.removeEventListener("pointerup", refresh);
-      document.removeEventListener("keydown", hide);
     };
   }, []);
+  useEffect(() => {
+    if (!target && !linkOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || colorOpen.current) return;
+      if (menu) {
+        toolbar.current
+          ?.querySelector<HTMLButtonElement>(
+            `.selection-action-${menu} > button`,
+          )
+          ?.focus({ preventScroll: true });
+        setMenu(null);
+        return;
+      }
+      setTarget(null);
+      setLinkOpen(false);
+    };
+    const reposition = () => {
+      if (colorOpen.current) return;
+      setMenu(null);
+      setTarget(null);
+    };
+    document.addEventListener("keydown", escape);
+    window.addEventListener("resize", reposition);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", reposition);
+    };
+  }, [target, linkOpen, menu]);
   const applyColor = (hex: string) => {
     const t = saved.current;
     if (!t) return;
@@ -303,7 +401,11 @@ export function SelectionTools({
     setMenu(null);
     setTarget(null);
   };
-  const current = lines.find((l) => l.id === target?.ids[0])?.kind || "text";
+  const currentLine = lines.find((line) => line.id === target?.ids[0]);
+  const current = currentLine?.kind || "text";
+  const currentType = textTypes.find(({ kind }) => kind === current);
+  const currentColumns =
+    currentLine?.kind === "entry" ? currentLine.text.split(" | ").length : 1;
   const selectedIds = new Set(target?.ids);
   const selected = target
     ? lines.filter((line) => selectedIds.has(line.id))
@@ -316,44 +418,60 @@ export function SelectionTools({
     if (saved.current) onAlign(saved.current.ids, align);
     setMenu(null);
   };
+  const toggleMenu = (name: Menu) => setMenu(menu === name ? null : name);
+  const toolbarWidth = Math.min(362, window.innerWidth - 16);
+  const toolbarHeight = toolbarWidth < 360 ? 68 : 37;
+  const toolbarTop = target
+    ? Math.max(
+        8,
+        Math.min(
+          window.innerHeight - toolbarHeight - 8,
+          target.y - toolbarHeight - 8,
+        ),
+      )
+    : 0;
+  const menuPosition = { top: toolbarTop, height: toolbarHeight };
   return (
     <>
       {target && !linkOpen && (
         <div
+          ref={toolbar}
           className="selection-tools"
           role="toolbar"
           aria-label="选中文字格式"
           style={{
             left: Math.max(
               8,
-              Math.min(window.innerWidth - 540, target.x - 235),
+              Math.min(
+                window.innerWidth - toolbarWidth - 8,
+                target.x - toolbarWidth / 2,
+              ),
             ),
-            top: Math.max(70, Math.min(window.innerHeight - 70, target.y - 48)),
+            top: toolbarTop,
+            width: toolbarWidth,
           }}
           onMouseDown={(e) => {
-            if (
-              !(e.target instanceof HTMLSelectElement) &&
-              !(e.target as Element).closest(".color-popover")
-            )
+            if (!(e.target as Element).closest(".color-popover"))
               e.preventDefault();
           }}
         >
-          <select
-            aria-label="文本类型"
-            value={
-              paragraphOptions.some((p) => p.kind === current)
-                ? current
-                : "text"
+          <SelectionMenu
+            name="kind"
+            label="文本类型"
+            expanded={menu === "kind"}
+            onToggle={() => toggleMenu("kind")}
+            trigger={
+              <>
+                {currentType?.label || "正文"} <ChevronDown size={12} />
+              </>
             }
-            onChange={(e) => changeKind(e.target.value as Kind)}
-          >
-            {paragraphOptions.map((p) => (
-              <option key={p.kind} value={p.kind}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <i />
+            options={textTypes.map(({ kind, label }) => ({
+              label,
+              selected: kind === current,
+              apply: () => changeKind(kind),
+            }))}
+            position={menuPosition}
+          />
           <button aria-label="加粗" title="加粗" onClick={() => mark("bold")}>
             <Bold size={16} />
           </button>
@@ -374,52 +492,6 @@ export function SelectionTools({
           >
             <Strikethrough size={16} />
           </button>
-          <div className="columns-action">
-            <button
-              type="button"
-              aria-label="行对齐"
-              title="行对齐"
-              aria-expanded={menu === "alignment"}
-              aria-controls="selection-alignment"
-              onClick={() => setMenu(menu === "alignment" ? null : "alignment")}
-            >
-              <AlignmentIcon size={16} />
-            </button>
-            {menu === "alignment" && (
-              <div
-                id="selection-alignment"
-                role="group"
-                aria-label="行对齐方式"
-                className={
-                  target.y > window.innerHeight - 150
-                    ? "columns-menu alignment-menu opens-up"
-                    : "columns-menu alignment-menu"
-                }
-              >
-                {alignmentOptions.map(({ value, label, Icon }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={aligned(value)}
-                    onClick={() => selectAlignment(value)}
-                  >
-                    <Icon size={15} /> {label}
-                    {aligned(value) && (
-                      <Check size={14} className="alignment-check" />
-                    )}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  aria-pressed={aligned()}
-                  onClick={() => selectAlignment()}
-                >
-                  跟随版式
-                  {aligned() && <Check size={14} className="alignment-check" />}
-                </button>
-              </div>
-            )}
-          </div>
           <button
             aria-label="添加链接"
             title="添加链接"
@@ -434,12 +506,14 @@ export function SelectionTools({
           </button>
           <ColorControl
             label="文字"
+            showLabel={false}
             value={textColor}
             defaultValue={defaultColor}
             presets
             onChange={applyColor}
             onOpenChange={(open) => {
               colorOpen.current = open;
+              if (open) setMenu(null);
               if (!open) {
                 const t = saved.current;
                 if (!t?.element.isConnected) return;
@@ -461,52 +535,57 @@ export function SelectionTools({
               }
             }}
           />
-          <i />
+          <i aria-hidden="true" />
           <button
-            aria-label="有序列表"
-            title="有序列表"
-            onClick={() =>
-              changeKind(current === "ordered" ? "text" : "ordered")
-            }
+            type="button"
+            aria-label="间距与字号"
+            title="间距与字号"
+            onClick={() => {
+              setMenu(null);
+              setTarget(null);
+              onOpenTypes();
+            }}
           >
-            <ListOrdered size={17} />
+            <SlidersHorizontal size={16} />
           </button>
-          <button
-            aria-label="无序列表"
-            title="无序列表"
-            onClick={() => changeKind(current === "bullet" ? "text" : "bullet")}
-          >
-            <List size={17} />
-          </button>
-          <div className="columns-action">
-            <button
-              aria-label="左右布局"
-              title="左右布局"
-              onClick={() => setMenu(menu === "columns" ? null : "columns")}
-            >
-              <Columns2 size={17} />
-            </button>
-            {menu === "columns" && (
-              <div className="columns-menu">
-                {[1, 2, 3].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => {
-                      if (target.ids[0]) onColumns(target.ids[0], n);
-                      setMenu(null);
-                      setTarget(null);
-                    }}
-                  >
-                    {n === 1
-                      ? "普通段落"
-                      : n === 2
-                        ? "左右两栏"
-                        : "左 · 中 · 右三栏"}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SelectionMenu
+            name="alignment"
+            label="行对齐"
+            expanded={menu === "alignment"}
+            onToggle={() => toggleMenu("alignment")}
+            trigger={<AlignmentIcon size={16} />}
+            options={[
+              ...alignmentOptions.map(({ value, label, Icon }) => ({
+                label,
+                icon: <Icon size={14} />,
+                selected: aligned(value),
+                apply: () => selectAlignment(value),
+              })),
+              {
+                label: "跟随版式",
+                selected: aligned(),
+                apply: () => selectAlignment(),
+              },
+            ]}
+            position={menuPosition}
+          />
+          <SelectionMenu
+            name="columns"
+            label="左右布局"
+            expanded={menu === "columns"}
+            onToggle={() => toggleMenu("columns")}
+            trigger={<Columns2 size={16} />}
+            options={columnOptions.map(({ count, label }) => ({
+              label,
+              selected: count === currentColumns,
+              apply: () => {
+                if (target.ids[0]) onColumns(target.ids[0], count);
+                setMenu(null);
+                setTarget(null);
+              },
+            }))}
+            position={menuPosition}
+          />
         </div>
       )}
       {linkOpen && (

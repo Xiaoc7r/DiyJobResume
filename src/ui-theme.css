@@ -121,7 +121,6 @@
     .agent-tabs,
     .agent-paste,
     .modal,
-    .selection-tools,
     .mobile-nav,
     .free-mobile-nav
   )
@@ -163,12 +162,7 @@
 }
 [data-theme="dark"]
   .studio
-  :is(
-    .template-card.active,
-    .edit-field.active,
-    .edit-field:hover,
-    .free-object-list > div.selected
-  ) {
+  :is(.template-card.active, .free-object-list > div.selected) {
   background: #3a332c;
 }
 [data-theme="dark"]
@@ -370,18 +364,43 @@ html[data-theme="dark"] .crest-library-link {
 [data-theme="dark"] .studio .free-object-list > div:is(:hover, .selected) {
   background: #393934;
 }
-[data-theme="dark"] .studio .edit-field:is(:hover, .hovered) {
+[data-theme="dark"] .studio .simple-editor .edit-field:hover {
   outline-color: #69696366;
   background: #ffffff06;
 }
-[data-theme="dark"] .studio .edit-field:not(:hover):not(.hovered):not(.active) {
+[data-theme="dark"] .studio .simple-editor .edit-field:not(:hover) {
+  background: transparent;
   outline-color: transparent;
+}
+[data-theme="dark"] .simple-editor .edit-field.flash-line {
+  animation: none;
+}
+[data-theme="dark"] .simple-editor .block-gutter:not(:focus-within) {
+  opacity: 0;
+}
+[data-theme="dark"] .simple-editor .edit-field:hover .block-gutter {
+  opacity: 1;
+}
+[data-theme="dark"] .simple-editor .simple-input::selection,
+[data-theme="dark"] .simple-editor .simple-input ::selection {
+  background: #624a3c;
+  color: #fff5eb;
 }
 
 /* Neutral controls retain the same resting visibility as the day interface. */
 [data-theme="dark"] .studio :is(.document-name, .doc-name-wrap input) {
   background: transparent;
   border-color: transparent;
+}
+[data-theme="dark"] .studio .doc-toggle {
+  background: transparent;
+  color: #c9c1b5;
+}
+[data-theme="dark"]
+  .studio
+  .doc-toggle:is(:hover:not(:disabled), [aria-expanded="true"]) {
+  background: #3a352e;
+  color: #f0d5c0;
 }
 [data-theme="dark"] .studio :is(.free-library-tabs, .library-tabs) {
   background: transparent;
@@ -406,8 +425,8 @@ html[data-theme="dark"] .crest-library-link {
 [data-theme="dark"]
   .studio
   :is(
-    .free-toolbar button,
-    .source-toolbar button,
+    .free-toolbar button:not(.color-trigger),
+    .source-toolbar button:not(.color-trigger),
     .zoom-control button,
     .history-buttons button,
     .free-object-list button,
@@ -419,8 +438,8 @@ html[data-theme="dark"] .crest-library-link {
 [data-theme="dark"]
   .studio
   :is(
-    .free-toolbar button,
-    .source-toolbar button,
+    .free-toolbar button:not(.color-trigger),
+    .source-toolbar button:not(.color-trigger),
     .zoom-control button,
     .header-actions .icon-button
   ):hover:not(:disabled) {
@@ -441,6 +460,39 @@ html[data-theme="dark"] .crest-library-link {
 [data-theme="dark"] .studio .free-icons button {
   background: transparent;
   border-color: transparent;
+}
+[data-theme="dark"] .studio .format-toolbar .color-control .color-trigger {
+  border-color: white;
+}
+[data-theme="dark"] .studio .selection-tools {
+  --selection-surface: #2d2a26;
+  --selection-border: #524a42;
+  --selection-divider: #514940;
+  --selection-active: #4f3c31;
+  --selection-accent: #f4cfb6;
+  background: var(--selection-surface);
+  border-color: var(--selection-border);
+}
+[data-theme="dark"] .studio .selection-tools button:not(.color-trigger) {
+  color: #e6ded2;
+}
+[data-theme="dark"]
+  .studio
+  .selection-tools
+  :is(
+    .selection-action-kind > button,
+    button:not(.color-trigger):hover,
+    button[aria-expanded="true"]:not(.color-trigger)
+  ) {
+  background: #403931;
+}
+[data-theme="dark"]
+  .studio
+  .selection-tools
+  .selection-menu
+  button[aria-pressed="true"] {
+  color: var(--selection-accent);
+  background: var(--selection-active);
 }
 [data-theme="dark"] .studio .free-icons button:hover {
   background: #ffffff0b;

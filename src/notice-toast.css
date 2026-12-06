@@ -1,50 +1,50 @@
 .editor-toast {
-  position: fixed;
+  position: absolute;
   z-index: 160;
-  top: clamp(90px, 12vh, 124px);
+  top: 50%;
   left: 50%;
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 10px;
   max-width: min(520px, calc(100vw - 28px));
   width: max-content;
-  padding: 8px 9px 8px 15px;
-  border: 1px solid #fff2;
-  border-radius: 9px;
-  background: rgb(45 39 35 / 91%);
-  color: #fffbf6;
-  box-shadow: 0 6px 16px rgb(28 20 16 / 18%);
+  padding: 4px 6px 4px 12px;
+  background: rgb(234 219 206 / 96%);
+  color: #4c3428;
+  box-shadow: 0 3px 12px rgb(70 45 28 / 15%);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   animation: editor-toast-life 3s ease both;
 }
-.editor-toast button {
+[data-theme="dark"] .editor-toast {
+  background: rgb(79 59 47 / 97%);
+  color: #ffebdb;
+  box-shadow: 0 3px 12px #0005;
+}
+.app-header .editor-toast button {
   flex: none;
   display: grid;
   place-items: center;
-  width: 29px;
-  height: 29px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 0;
   background: transparent;
   color: inherit;
 }
-.editor-toast button:hover,
-.editor-toast button:focus-visible {
-  background: #fff2;
+.app-header .editor-toast button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 @keyframes editor-toast-life {
   0% {
     opacity: 0;
-    transform: translate(-50%, -5px);
   }
   7%,
   84% {
     opacity: 1;
-    transform: translateX(-50%);
   }
   100% {
     opacity: 0;

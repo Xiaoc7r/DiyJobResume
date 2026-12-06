@@ -46,6 +46,7 @@ export function SourceToolbar({
       </button>
       <ColorControl
         label="主题"
+        showLabel={false}
         value={value.accent}
         defaultValue={defaultAccent}
         presets
@@ -53,6 +54,7 @@ export function SourceToolbar({
       />
       <ColorControl
         label="正文"
+        showLabel={false}
         value={value.color}
         defaultValue="#171717"
         onChange={(color) => onChange({ color })}

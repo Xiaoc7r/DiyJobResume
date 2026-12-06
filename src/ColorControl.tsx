@@ -23,6 +23,7 @@ export function ColorControl({
   value,
   defaultValue,
   presets = false,
+  showLabel = true,
   onChange,
   onOpenChange,
 }: {
@@ -30,6 +31,7 @@ export function ColorControl({
   value: string;
   defaultValue: string;
   presets?: boolean;
+  showLabel?: boolean;
   onChange: (value: string) => void;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -151,13 +153,14 @@ export function ColorControl({
           }}
         />
       )}
-      <span>{label}</span>
+      {showLabel && <span>{label}</span>}
       <button
         ref={button}
         type="button"
         className="color-trigger"
         style={{ backgroundColor: value }}
         aria-label={`${label}颜色`}
+        title={showLabel ? undefined : `${label}颜色`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {

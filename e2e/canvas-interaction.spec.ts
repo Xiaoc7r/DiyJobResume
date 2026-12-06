@@ -8,13 +8,27 @@ test("document feedback floats, dismisses and expires without shifting the edito
   await expect(page.getByLabel("简历名称")).toHaveValue("空白简历");
   const toast = page.locator(".editor-toast");
   await expect(toast).toContainText("已新建");
+  const toastBox = (await toast.boundingBox())!;
+  const saveBox = (await page.locator(".save-state").boundingBox())!;
+  expect(toastBox.y + toastBox.height / 2).toBeCloseTo(
+    saveBox.y + saveBox.height / 2,
+    0,
+  );
+  await expect(toast).toHaveCSS("border-radius", "0px");
+  const lightToast = await toast.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
   const viewport = page.locator(".paper-workspace");
   const before = await viewport.boundingBox();
   await toast.getByRole("button", { name: "关闭提示" }).click();
   await expect(toast).toHaveCount(0);
   expect(await viewport.boundingBox()).toEqual(before);
 
+  await page.getByRole("button", { name: "夜间模式", exact: true }).click();
   const menu = page.getByTitle("切换 / 新建 / 删除简历");
+  await expect(menu).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await menu.hover();
+  await expect(menu).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await menu.click();
   await page
     .locator(".doc-menu")
@@ -30,7 +44,7 @@ test("document feedback floats, dismisses and expires without shifting the edito
     .getByRole("button", { name: "确定删除？", exact: true })
     .click();
   await expect(toast).toContainText("已删除「炒肉多示例简历QAQ」");
-  await expect(toast).toHaveCSS("position", "fixed");
+  await expect(toast).not.toHaveCSS("background-color", lightToast);
   await expect(toast).toHaveCSS("animation-duration", "3s");
   await expect(page.locator(".notice, .free-message")).toHaveCount(0);
   await expect(toast).toHaveCount(0, { timeout: 5000 });
