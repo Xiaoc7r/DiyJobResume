@@ -80,7 +80,7 @@
   flex-wrap: wrap;
   align-items: center;
   align-content: center;
-  gap: 6px;
+  gap: var(--toolbar-gap);
   min-height: 30px;
   margin: 0;
   padding: 0;
@@ -92,13 +92,14 @@
   padding: 5px;
   flex: none;
 }
-.studio .format-toolbar > i {
+.studio .format-toolbar > i,
+.studio .format-toolbar .toolbar-group > i {
   flex: none;
   height: 18px;
-  margin: 0 2px;
+  margin: 0 var(--toolbar-rule-margin);
 }
 .studio .format-toolbar :is(.number-label input, select) {
-  height: 28px;
+  height: var(--toolbar-field-height, 28px);
 }
 .studio .free-check {
   margin-inline: 2px;
@@ -161,42 +162,121 @@
 }
 
 .studio .source-toolbar {
-  display: flex;
+  --toolbar-field-height: 24px;
   justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-height: 30px;
 }
-.source-toolbar > div {
+.source-toolbar :is(.toolbar-group, .toolbar-actions, .toolbar-media),
+.toolbar-appearance,
+.toolbar-colors {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
+  gap: var(--toolbar-gap);
 }
-.source-toolbar button:not(.color-trigger) {
+.source-toolbar .toolbar-group {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.source-toolbar :is(.toolbar-group, .toolbar-actions, .toolbar-media) > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--toolbar-field-height);
+  height: var(--toolbar-field-height);
+  padding: 2px;
   border: 0;
   background: transparent;
-  padding: 5px;
-  min-width: 28px;
-  height: 28px;
   color: inherit;
 }
-.source-toolbar button:not(.color-trigger):hover {
+.source-toolbar button:not(.color-trigger):hover:not(:disabled) {
   background: #e6e5e1;
 }
 .source-toolbar button[aria-pressed="true"] {
   background: #ddd9d2;
 }
-.source-toolbar select {
-  max-width: 100px;
+.toolbar-appearance {
+  gap: 8px;
+  white-space: nowrap;
 }
-.source-toolbar .number-label input {
-  width: 45px;
+.toolbar-appearance .toolbar-colors {
+  gap: inherit;
 }
-.source-toolbar .toolbar-extras {
-  justify-content: center;
-  flex-wrap: wrap;
+.toolbar-appearance :is(.color-control, .font-label) {
+  color: #706a61;
+}
+.format-toolbar .font-label select {
+  padding-block: 2px;
+  max-width: 106px;
+}
+.toolbar-stepper {
+  display: grid;
+  grid-template-columns: var(--stepper-button-width, 18px) 34px var(
+      --stepper-button-width,
+      18px
+    );
+  flex: none;
+  height: var(--toolbar-field-height);
+  border: 1px solid var(--stepper-border, #d5cfc6);
+  border-radius: 5px;
+  background: var(--stepper-surface, #fbfaf7);
+  color: #5e574f;
+}
+.toolbar-stepper:focus-within {
+  border-color: #ad7358;
+}
+.studio .source-toolbar .toolbar-stepper button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.toolbar-stepper button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.toolbar-stepper button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.studio .source-toolbar .toolbar-stepper button:hover:not(:disabled) {
+  background: var(--stepper-hover, #eee9e1);
+}
+.studio .source-toolbar .toolbar-stepper input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-inline: 1px solid var(--stepper-border, #d5cfc6);
+  border-radius: 0;
+  background: var(--stepper-value, #f4f1ec);
+  color: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  appearance: textfield;
+}
+.toolbar-stepper input::-webkit-inner-spin-button,
+.toolbar-stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.toolbar-stepper :is(input, button):focus-visible {
+  outline: 1px solid #ad7358;
+  outline-offset: -2px;
+}
+@container (max-width: 635px) {
+  .studio .source-toolbar {
+    column-gap: 12px;
+  }
+  .studio .source-toolbar > .source-group-divider {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .toolbar-stepper {
+    --stepper-button-width: 24px;
+  }
 }
 .resume-paper
   :is(.row-text, .row-bullet, .row-ordered):not(.row-header):not(.row-contact),
@@ -211,6 +291,21 @@
 .selection-tools .color-control .color-trigger {
   height: 27px;
   width: 27px;
+}
+.toolbar-help {
+  padding: 18px 22px;
+  background: #fbfaf8;
+  border-bottom: 1px solid #ddd4c7;
+}
+.toolbar-help p {
+  font-size: 12px;
+  line-height: 1.75;
+  color: #6b6056;
+}
+.source-help {
+  margin-top: 10px;
+  border: 1px solid #ddd4c7;
+  border-radius: 8px;
 }
 .template-academic .row-section {
   display: flex;

@@ -423,8 +423,8 @@ export function SelectionTools({
     setMenu(null);
   };
   const toggleMenu = (name: Menu) => setMenu(menu === name ? null : name);
-  const toolbarWidth = Math.min(362, window.innerWidth - 16);
-  const toolbarHeight = toolbarWidth < 360 ? 68 : 37;
+  const toolbarWidth = Math.min(400, window.innerWidth - 16);
+  const toolbarHeight = toolbarWidth < 400 ? 70 : 37;
   const edge = Math.max(0, target?.edge ?? 0);
   const above = (target?.top ?? 0) - toolbarHeight - 8;
   const below = (target?.bottom ?? 0) + 8;
@@ -460,137 +460,145 @@ export function SelectionTools({
               e.preventDefault();
           }}
         >
-          <SelectionMenu
-            name="kind"
-            label="文本类型"
-            expanded={menu === "kind"}
-            onToggle={() => toggleMenu("kind")}
-            trigger={
-              <>
-                {currentType?.label || "正文"} <ChevronDown size={12} />
-              </>
-            }
-            options={textTypes.map(({ kind, label }) => ({
-              label,
-              selected: kind === current,
-              apply: () => changeKind(kind),
-            }))}
-            position={menuPosition}
-          />
-          <button aria-label="加粗" title="加粗" onClick={() => mark("bold")}>
-            <Bold size={16} />
-          </button>
-          <button aria-label="斜体" title="斜体" onClick={() => mark("italic")}>
-            <Italic size={16} />
-          </button>
-          <button
-            aria-label="下划线"
-            title="下划线"
-            onClick={() => mark("underline")}
-          >
-            <Underline size={16} />
-          </button>
-          <button
-            aria-label="删除线"
-            title="删除线"
-            onClick={() => mark("strike")}
-          >
-            <Strikethrough size={16} />
-          </button>
-          <button
-            aria-label="添加链接"
-            title="添加链接"
-            onClick={() => {
-              setMenu(null);
-              setLinkOpen(true);
-              setUrl("https://");
-              setError("");
-            }}
-          >
-            <Link2 size={16} />
-          </button>
-          <ColorControl
-            label="文字"
-            showLabel={false}
-            value={textColor}
-            defaultValue={defaultColor}
-            presets
-            onChange={applyColor}
-            onOpenChange={(open) => {
-              colorOpen.current = open;
-              if (open) setMenu(null);
-              if (!open) {
-                const t = saved.current;
-                if (!t?.element.isConnected) return;
-                t.element.focus({ preventScroll: true });
-                if (t.type === "md")
-                  t.element.setSelectionRange(t.start, t.end);
-                else {
-                  const range = textRangeOf(
-                    t.element,
-                    t.offsets.start,
-                    t.offsets.end,
-                    true,
-                  );
-                  if (!range) return;
-                  const selection = getSelection();
-                  selection?.removeAllRanges();
-                  selection?.addRange(range);
-                }
+          <div className="selection-group">
+            <SelectionMenu
+              name="kind"
+              label="文本类型"
+              expanded={menu === "kind"}
+              onToggle={() => toggleMenu("kind")}
+              trigger={
+                <>
+                  {currentType?.label || "正文"} <ChevronDown size={12} />
+                </>
               }
-            }}
-          />
-          <i aria-hidden="true" />
-          <button
-            type="button"
-            aria-label="间距与字号"
-            title="间距与字号"
-            onClick={() => {
-              setMenu(null);
-              setTarget(null);
-              onOpenTypes();
-            }}
-          >
-            <SlidersHorizontal size={16} />
-          </button>
-          <SelectionMenu
-            name="alignment"
-            label="行对齐"
-            expanded={menu === "alignment"}
-            onToggle={() => toggleMenu("alignment")}
-            trigger={<AlignmentIcon size={16} />}
-            options={[
-              ...alignmentOptions.map(({ value, label, Icon }) => ({
+              options={textTypes.map(({ kind, label }) => ({
                 label,
-                icon: <Icon size={14} />,
-                selected: aligned(value),
-                apply: () => selectAlignment(value),
-              })),
-              {
-                label: "跟随版式",
-                selected: aligned(),
-                apply: () => selectAlignment(),
-              },
-            ]}
-            position={menuPosition}
-          />
-          <SelectionMenu
-            name="columns"
-            label="左右布局"
-            expanded={menu === "columns"}
-            onToggle={() => toggleMenu("columns")}
-            trigger={<Columns2 size={16} />}
-            options={columnOptions.map(({ count, label }) => ({
-              label,
-              selected: count === currentColumns,
-              apply: () => {
-                if (target.ids[0]) onColumns(target.ids[0], count);
+                selected: kind === current,
+                apply: () => changeKind(kind),
+              }))}
+              position={menuPosition}
+            />
+            <button aria-label="加粗" title="加粗" onClick={() => mark("bold")}>
+              <Bold size={16} />
+            </button>
+            <button
+              aria-label="斜体"
+              title="斜体"
+              onClick={() => mark("italic")}
+            >
+              <Italic size={16} />
+            </button>
+            <button
+              aria-label="下划线"
+              title="下划线"
+              onClick={() => mark("underline")}
+            >
+              <Underline size={16} />
+            </button>
+            <button
+              aria-label="删除线"
+              title="删除线"
+              onClick={() => mark("strike")}
+            >
+              <Strikethrough size={16} />
+            </button>
+            <button
+              aria-label="添加链接"
+              title="添加链接"
+              onClick={() => {
+                setMenu(null);
+                setLinkOpen(true);
+                setUrl("https://");
+                setError("");
+              }}
+            >
+              <Link2 size={16} />
+            </button>
+            <ColorControl
+              label="文字"
+              showLabel={false}
+              value={textColor}
+              defaultValue={defaultColor}
+              presets
+              onChange={applyColor}
+              onOpenChange={(open) => {
+                colorOpen.current = open;
+                if (open) setMenu(null);
+                if (!open) {
+                  const t = saved.current;
+                  if (!t?.element.isConnected) return;
+                  t.element.focus({ preventScroll: true });
+                  if (t.type === "md")
+                    t.element.setSelectionRange(t.start, t.end);
+                  else {
+                    const range = textRangeOf(
+                      t.element,
+                      t.offsets.start,
+                      t.offsets.end,
+                      true,
+                    );
+                    if (!range) return;
+                    const selection = getSelection();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                  }
+                }
+              }}
+            />
+          </div>
+          <i aria-hidden="true" />
+          <div className="selection-group">
+            <button
+              type="button"
+              aria-label="间距与字号"
+              title="间距与字号"
+              onClick={() => {
                 setMenu(null);
                 setTarget(null);
-              },
-            }))}
-            position={menuPosition}
-          />
+                onOpenTypes();
+              }}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+            <SelectionMenu
+              name="alignment"
+              label="行对齐"
+              expanded={menu === "alignment"}
+              onToggle={() => toggleMenu("alignment")}
+              trigger={<AlignmentIcon size={16} />}
+              options={[
+                ...alignmentOptions.map(({ value, label, Icon }) => ({
+                  label,
+                  icon: <Icon size={14} />,
+                  selected: aligned(value),
+                  apply: () => selectAlignment(value),
+                })),
+                {
+                  label: "跟随版式",
+                  selected: aligned(),
+                  apply: () => selectAlignment(),
+                },
+              ]}
+              position={menuPosition}
+            />
+            <SelectionMenu
+              name="columns"
+              label="左右布局"
+              expanded={menu === "columns"}
+              onToggle={() => toggleMenu("columns")}
+              trigger={<Columns2 size={16} />}
+              options={columnOptions.map(({ count, label }) => ({
+                label,
+                selected: count === currentColumns,
+                apply: () => {
+                  if (target.ids[0]) onColumns(target.ids[0], count);
+                  setMenu(null);
+                  setTarget(null);
+                },
+              }))}
+              position={menuPosition}
+            />
+          </div>
         </div>
       )}
       {linkOpen && (

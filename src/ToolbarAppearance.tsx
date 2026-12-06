@@ -1,0 +1,64 @@
+import { ColorControl } from "./ColorControl";
+import type { Settings } from "./flow";
+
+export function ToolbarColors({
+  value,
+  defaultAccent,
+  defaultColor,
+  onChange,
+  showLabels = true,
+}: {
+  value: Pick<Settings, "accent" | "color">;
+  defaultAccent: string;
+  defaultColor: string;
+  onChange: (patch: Partial<Pick<Settings, "accent" | "color">>) => void;
+  showLabels?: boolean;
+}) {
+  return (
+    <div className="toolbar-colors">
+      <ColorControl
+        label="主题"
+        showLabel={showLabels}
+        value={value.accent}
+        defaultValue={defaultAccent}
+        presets
+        onChange={(accent) => onChange({ accent })}
+      />
+      <ColorControl
+        label="正文"
+        showLabel={showLabels}
+        value={value.color}
+        defaultValue={defaultColor}
+        onChange={(color) => onChange({ color })}
+      />
+    </div>
+  );
+}
+
+export function ToolbarFont({
+  value,
+  label,
+  onChange,
+  showLabel = true,
+}: {
+  value: Settings["font"];
+  label: string;
+  onChange: (font: Settings["font"]) => void;
+  showLabel?: boolean;
+}) {
+  return (
+    <label className="font-label">
+      {showLabel && "字体"}
+      <select
+        aria-label={label}
+        title={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value as Settings["font"])}
+      >
+        <option value="sans">思源黑体</option>
+        <option value="serif">思源宋体</option>
+        <option value="nunito">Nunito</option>
+      </select>
+    </label>
+  );
+}

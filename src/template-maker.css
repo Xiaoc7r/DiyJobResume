@@ -149,16 +149,6 @@
   color: #8f7963;
   font-size: 11px;
 }
-.maker-toolbar-fields {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.maker-toolbar-fields select {
-  height: 28px;
-  padding-block: 2px;
-  max-width: 106px;
-}
 [data-theme="dark"] .studio .region-workshop .maker-save-controls {
   background: #252522;
 }

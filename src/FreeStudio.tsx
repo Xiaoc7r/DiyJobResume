@@ -2309,7 +2309,7 @@ export default function FreeStudio({
           </div>
         </div>
         {help && (
-          <div className="free-help">
+          <div className="toolbar-help free-help">
             {workshop ? (
               <>
                 <b>做一套自己的模板</b>

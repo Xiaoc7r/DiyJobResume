@@ -30,7 +30,7 @@
     .agent-side,
     .mobile-nav,
     .free-mobile-nav,
-    .free-help
+    .toolbar-help
   ) {
   background: #252522;
   color: #e1dcd4;
@@ -339,7 +339,7 @@ html[data-theme="dark"] .crest-library-link {
   .studio
   :is(
     .free-icons button,
-    .format-toolbar button,
+    .format-toolbar button:not(.color-trigger),
     .free-actions-list button,
     .file-menu button
   ):hover:not(:disabled) {
@@ -461,8 +461,19 @@ html[data-theme="dark"] .crest-library-link {
   background: transparent;
   border-color: transparent;
 }
-[data-theme="dark"] .studio .format-toolbar .color-control .color-trigger {
-  border-color: white;
+[data-theme="dark"] .studio .doc-actions {
+  --doc-confirm: #a44533;
+  --doc-confirm-hover: #8f3728;
+}
+[data-theme="dark"] .studio .toolbar-stepper {
+  --stepper-border: #4e4a42;
+  --stepper-surface: #302f2b;
+  --stepper-value: #37342f;
+  --stepper-hover: #45413a;
+  color: #c7bfb3;
+}
+[data-theme="dark"] .studio .toolbar-help p {
+  color: #c7bfb3;
 }
 [data-theme="dark"] .studio .selection-tools {
   --selection-surface: #2d2a26;

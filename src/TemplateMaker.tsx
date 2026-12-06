@@ -24,7 +24,7 @@ import {
   saveUserTemplate,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
-import { ColorControl } from "./ColorControl";
+import { ToolbarColors, ToolbarFont } from "./ToolbarAppearance";
 import { NumericInput } from "./interaction";
 import "./template-maker.css";
 
@@ -553,36 +553,20 @@ export function TemplateMaker({
   );
   const toolbar = (
     <>
-      <i />
-      <span className="maker-toolbar-fields">
-        <ColorControl
-          label="主题"
-          value={doc.settings.accent}
-          defaultValue="#000000"
-          presets
-          onChange={(accent) => patch({ accent })}
+      <i aria-hidden="true" />
+      <div className="toolbar-appearance">
+        <ToolbarColors
+          value={doc.settings}
+          defaultAccent="#000000"
+          defaultColor="#000000"
+          onChange={patch}
         />
-        <ColorControl
-          label="正文"
-          value={doc.settings.color}
-          defaultValue="#000000"
-          onChange={(color) => patch({ color })}
+        <ToolbarFont
+          value={doc.settings.font}
+          label="模板字体"
+          onChange={(font) => patch({ font })}
         />
-        <label className="font-label">
-          字体
-          <select
-            aria-label="模板字体"
-            value={doc.settings.font}
-            onChange={(e) =>
-              patch({ font: e.target.value as Settings["font"] })
-            }
-          >
-            <option value="sans">思源黑体</option>
-            <option value="serif">思源宋体</option>
-            <option value="nunito">Nunito</option>
-          </select>
-        </label>
-      </span>
+      </div>
     </>
   );
   const renderPaper = (page: number, scale = 1) => (

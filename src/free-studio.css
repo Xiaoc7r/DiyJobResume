@@ -405,16 +405,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.free-help {
-  padding: 18px 22px;
-  background: #fbfaf8;
-  border-bottom: 1px solid #ddd4c7;
-}
-.free-help p {
-  font-size: 12px;
-  line-height: 1.75;
-  color: #6b6056;
-}
 .free-mobile-nav,
 .free-print {
   display: none;

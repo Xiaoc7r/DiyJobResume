@@ -2942,6 +2942,8 @@ export default function Studio() {
                 onFit={() => setAutoZoom(true)}
               />
               <SourceToolbar
+                key={mode}
+                markdown={mode === "md"}
                 value={doc.settings}
                 defaultAccent={currentTemplate.color}
                 canUndo={!!past.length}
