@@ -126,21 +126,23 @@ export function SourceToolbar({
             step={0.05}
             onChange={(lineHeight) => onChange({ lineHeight })}
           />
-          <ToolbarFont
-            value={value.font}
-            label="简历字体"
-            onChange={(font) => onChange({ font })}
-          />
-          <button
-            type="button"
-            aria-label={`${modeLabel}使用帮助`}
-            title={`${modeLabel}使用帮助`}
-            aria-expanded={help}
-            aria-controls={helpId}
-            onClick={() => setHelp((open) => !open)}
-          >
-            <HelpCircle size={17} />
-          </button>
+          <div className="toolbar-font-tools">
+            <ToolbarFont
+              value={value.font}
+              label="简历字体"
+              onChange={(font) => onChange({ font })}
+            />
+            <button
+              type="button"
+              aria-label={`${modeLabel}使用帮助`}
+              title={`${modeLabel}使用帮助`}
+              aria-expanded={help}
+              aria-controls={helpId}
+              onClick={() => setHelp((open) => !open)}
+            >
+              <HelpCircle size={17} />
+            </button>
+          </div>
         </div>
       </div>
       {help && (
