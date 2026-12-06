@@ -475,6 +475,9 @@ html[data-theme="dark"] .crest-library-link {
 [data-theme="dark"] .studio .toolbar-help p {
   color: #c7bfb3;
 }
+[data-theme="dark"] .studio .toolbar-help-trigger {
+  --toolbar-help-icon: #ded8cd;
+}
 [data-theme="dark"] .studio .selection-tools {
   --selection-surface: #2d2a26;
   --selection-border: #524a42;

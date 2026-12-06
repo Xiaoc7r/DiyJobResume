@@ -303,6 +303,14 @@
   height: 27px;
   width: 27px;
 }
+.studio .format-toolbar button.toolbar-help-trigger {
+  display: grid;
+  place-items: center;
+  width: var(--toolbar-action-width);
+  height: 28px;
+  padding: 0;
+  color: var(--toolbar-help-icon, #5a5a54);
+}
 .toolbar-help {
   padding: 18px 22px;
   background: #fbfaf8;
@@ -312,11 +320,6 @@
   font-size: 12px;
   line-height: 1.75;
   color: #6b6056;
-}
-.source-help {
-  margin-top: 10px;
-  border: 1px solid #ddd4c7;
-  border-radius: 8px;
 }
 .template-academic .row-section {
   display: flex;

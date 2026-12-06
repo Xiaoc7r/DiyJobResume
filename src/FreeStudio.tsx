@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type {
   CSSProperties,
@@ -62,7 +62,6 @@ import {
   Grid2X2,
   Download,
   RotateCcw,
-  HelpCircle,
   Mail,
   Phone,
   Github,
@@ -92,6 +91,7 @@ import { NumericInput, trackPointer } from "./interaction";
 import { exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
 import { PreviewZoom } from "./PreviewZoom";
+import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
 import { cloneSceneObjects } from "./freeScene";
 import { SourceInspector } from "./SourceInspector";
 import type { SourceSelection } from "./SourceInspector";
@@ -387,6 +387,8 @@ export default function FreeStudio({
   snapRef.current = snap;
   const [help, setHelp] = useState(false),
     [confirm, setConfirm] = useState<"delete-page" | null>(null);
+  const helpId = useId();
+  const helpMode = workshop ? "maker" : "free";
   const [printPages, setPrintPages] = useState<
       { svg: string; page: FreePage; layers?: LayerSvg; sourceIndex?: number }[]
     >([]),
@@ -2287,12 +2289,12 @@ export default function FreeStudio({
               网格
             </label>
             {toolbarAddon}
-            <Tool
-              name={workshop ? "模板制造使用帮助" : "自由模式使用帮助"}
-              onClick={() => setHelp((v) => !v)}
-            >
-              <HelpCircle size={17} />
-            </Tool>
+            <ToolbarHelpButton
+              mode={helpMode}
+              id={helpId}
+              open={help}
+              onToggle={() => setHelp((v) => !v)}
+            />
             {onRestore && (
               <button
                 className="free-restore"
@@ -2309,31 +2311,11 @@ export default function FreeStudio({
           </div>
         </div>
         {help && (
-          <div className="toolbar-help free-help">
-            {workshop ? (
-              <>
-                <b>做一套自己的模板</b>
-                <p>
-                  亮色区域是个人信息和板块标题的设计空间。先在右侧调整区域高度、字号，再从左侧添加线条、图形或图片，也可以用画笔绘制。
-                </p>
-                <p>
-                  在任意一个板块标题旁创作，其他标题会同步展示效果。元素可以超出虚线；做好后点右侧顶部“保存模板”，它会出现在你的整套模板最前面，套用时保留简历内容。
-                </p>
-              </>
-            ) : (
-              <>
-                <b>自由摆放简历元素</b>
-                <p>
-                  单击选中元素；拖动中心或四角移动，拉动任意一条边调整宽高。右侧可以精确输入位置和尺寸，也能调整纸张大小。
-                </p>
-                <p>
-                  按住 Shift 点击可多选。Ctrl+Z 撤销，Ctrl+D 复制，Ctrl+G
-                  组合，Delete 删除；双击文字可直接修改。
-                </p>
-              </>
-            )}
-            <button onClick={() => setHelp(false)}>知道了</button>
-          </div>
+          <ToolbarHelpPanel
+            mode={helpMode}
+            id={helpId}
+            onDismiss={() => setHelp(false)}
+          />
         )}
         <div
           className="free-canvas-scroll"

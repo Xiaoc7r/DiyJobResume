@@ -123,6 +123,7 @@ test("four modes have identical panel geometry, neutral night controls, and mode
   page,
 }) => {
   const dimensions: unknown[] = [];
+  const helpStyles: unknown[] = [];
   for (const mode of ["简单编辑", "Markdown", "自由模式", "模板制造"]) {
     await page.getByRole("tab", { name: mode, exact: true }).click();
     if (mode === "自由模式")
@@ -155,6 +156,33 @@ test("four modes have identical panel geometry, neutral night controls, and mode
         };
       }),
     );
+    const trigger = page.getByRole("button", {
+      name: `${mode}使用帮助`,
+      exact: true,
+    });
+    await trigger.click();
+    const panel = page.getByRole("region", {
+      name: `${mode}使用说明`,
+      exact: true,
+    });
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    helpStyles.push(
+      await trigger.evaluate((element) => {
+        const help = document.getElementById(
+          element.getAttribute("aria-controls")!,
+        )!;
+        const icon = getComputedStyle(element);
+        const panel = getComputedStyle(help);
+        return {
+          icon: [icon.color, icon.width, icon.height],
+          panel: [panel.backgroundColor, panel.padding, panel.borderBottom],
+          belowToolbar:
+            help.previousElementSibling?.classList.contains("preview-toolbar"),
+        };
+      }),
+    );
+    await panel.getByRole("button", { name: "知道了", exact: true }).click();
+    await expect(panel).toHaveCount(0);
     if (mode !== "自由模式") {
       const fontLabel = mode === "模板制造" ? "模板字体" : "简历字体";
       await expect(
@@ -166,14 +194,15 @@ test("four modes have identical panel geometry, neutral night controls, and mode
     }
   }
   expect(dimensions).toEqual(Array(4).fill(dimensions[0]));
+  expect(helpStyles).toEqual(Array(4).fill(helpStyles[3]));
+  expect(helpStyles[3]).toMatchObject({ belowToolbar: true });
   await page
     .getByRole("button", { name: "模板制造使用帮助", exact: true })
     .click();
-  await expect(page.locator(".free-help")).toContainText("做一套自己的模板");
-  await expect(page.locator(".free-help")).toContainText("保存模板");
-  await expect(page.locator(".free-help")).not.toContainText(
-    "自由摆放简历元素",
-  );
+  const makerHelp = page.getByRole("region", { name: "模板制造使用说明" });
+  await expect(makerHelp).toContainText("做一套自己的模板");
+  await expect(makerHelp).toContainText("保存模板");
+  await expect(makerHelp).not.toContainText("自由摆放简历元素");
   await page.getByRole("button", { name: "知道了", exact: true }).click();
   await page.getByRole("tab", { name: "简单编辑", exact: true }).click();
   await page.mouse.move(1, 1);

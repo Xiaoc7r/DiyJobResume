@@ -182,17 +182,18 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
   );
 
   await toolbar.getByRole("button", { name: "简单编辑使用帮助" }).click();
-  await expect(
-    page.getByRole("region", { name: "简单编辑使用说明" }),
-  ).toContainText("直接编辑简历");
+  const simpleHelp = page.getByRole("region", { name: "简单编辑使用说明" });
+  await expect(simpleHelp).toContainText("直接编辑简历");
+  await expect(simpleHelp.locator("p").nth(1)).toContainText("拼接内容");
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
-  await expect(page.locator(".source-help")).toHaveCount(0);
+  await expect(simpleHelp).toHaveCount(0);
   await toolbar.getByRole("button", { name: "Markdown使用帮助" }).click();
-  await expect(
-    page.getByRole("region", { name: "Markdown使用说明" }),
-  ).toContainText("用 Markdown 编辑简历");
+  const markdownHelp = page.getByRole("region", { name: "Markdown使用说明" });
+  await expect(markdownHelp).toContainText("用 Markdown 编辑简历");
+  await expect(markdownHelp.locator("p").first()).toContainText("有序列表");
+  await expect(markdownHelp.locator("p").nth(1)).toContainText("自定义 CSS");
   await page.getByRole("button", { name: "知道了", exact: true }).click();
-  await expect(page.locator(".source-help")).toHaveCount(0);
+  await expect(markdownHelp).toHaveCount(0);
 });
 
 test("whiteboard creates a clean document while preserving the current resume", async ({

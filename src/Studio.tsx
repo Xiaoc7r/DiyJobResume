@@ -2932,7 +2932,21 @@ export default function Studio() {
             className={`preview-panel ${mobile === "preview" ? "mobile-active" : ""}`}
           >
             {freeEntering && <FreeLoading overlay />}
-            <div className="preview-toolbar">
+            <SourceToolbar
+              key={mode}
+              markdown={mode === "md"}
+              value={doc.settings}
+              defaultAccent={currentTemplate.color}
+              canUndo={!!past.length}
+              canRedo={!!future.length}
+              onChange={settings}
+              onUndo={undo}
+              onRedo={redo}
+              onPhoto={() => setUploadKind("证件照")}
+              onCrest={() => setUploadKind("校徽")}
+              onCss={() => setCssOpen(true)}
+              onTypes={() => setModal("type")}
+            >
               <PreviewZoom
                 value={zoom}
                 onChange={(value) => {
@@ -2941,22 +2955,7 @@ export default function Studio() {
                 }}
                 onFit={() => setAutoZoom(true)}
               />
-              <SourceToolbar
-                key={mode}
-                markdown={mode === "md"}
-                value={doc.settings}
-                defaultAccent={currentTemplate.color}
-                canUndo={!!past.length}
-                canRedo={!!future.length}
-                onChange={settings}
-                onUndo={undo}
-                onRedo={redo}
-                onPhoto={() => setUploadKind("证件照")}
-                onCrest={() => setUploadKind("校徽")}
-                onCss={() => setCssOpen(true)}
-                onTypes={() => setModal("type")}
-              />
-            </div>
+            </SourceToolbar>
             {preview && (
               <div className="preview-banner" role="status">
                 <span>
