@@ -72,11 +72,11 @@ function SelectionMenu({
     icon?: ReactNode;
     apply: () => void;
   }[];
-  position: { top: number; height: number };
+  position: { top: number; height: number; edge: number };
 }) {
   const id = `selection-${name}`;
   const below = window.innerHeight - position.top - position.height - 12;
-  const above = position.top - 12;
+  const above = position.top - position.edge - 8;
   const opensUp = below < options.length * 28 + 10 && above > below;
   return (
     <div className={`selection-action selection-action-${name}`}>
@@ -116,7 +116,7 @@ function SelectionMenu({
   );
 }
 
-type Target =
+type Target = (
   | {
       type: "md";
       element: HTMLTextAreaElement;
@@ -124,8 +124,6 @@ type Target =
       start: number;
       end: number;
       ids: string[];
-      x: number;
-      y: number;
     }
   | {
       type: "rich";
@@ -133,9 +131,8 @@ type Target =
       range: Range;
       offsets: { start: number; end: number };
       ids: string[];
-      x: number;
-      y: number;
-    };
+    }
+) & { x: number; top: number; bottom: number; edge: number };
 export function SelectionTools({
   lines,
   onSource,
@@ -190,7 +187,14 @@ export function SelectionTools({
           start = active.selectionStart,
           end = active.selectionEnd,
           first = active.value.slice(0, start).split("\n").length - 1,
-          last = active.value.slice(0, end - 1).split("\n").length - 1;
+          last = active.value.slice(0, end - 1).split("\n").length - 1,
+          top = Math.max(
+            rect.top + 8,
+            Math.min(
+              rect.bottom - 25,
+              rect.top + first * 25 - active.scrollTop,
+            ),
+          );
         next = {
           type: "md",
           element: active,
@@ -199,13 +203,9 @@ export function SelectionTools({
           end,
           ids: refs.current.lines.slice(first, last + 1).map((l) => l.id),
           x: rect.x + rect.width / 2,
-          y: Math.max(
-            rect.y + 8,
-            Math.min(
-              rect.bottom - 60,
-              rect.y + (first + 1) * 25 - active.scrollTop,
-            ),
-          ),
+          top,
+          bottom: top + 25,
+          edge: rect.top,
         };
       } else {
         const selection = window.getSelection();
@@ -235,7 +235,9 @@ export function SelectionTools({
               .filter((n) => range.intersectsNode(n))
               .map((n) => n.dataset[idAttr]!)
               .filter(Boolean);
-            const rect = range.getBoundingClientRect();
+            const rect =
+              range.getClientRects()[0] ?? range.getBoundingClientRect();
+            const surface = el.closest(".simple-editor, .paper-workspace");
             next = {
               type: "rich",
               element: el.closest<HTMLElement>(".simple-editor") || el,
@@ -246,7 +248,9 @@ export function SelectionTools({
               ),
               ids,
               x: rect.x + rect.width / 2,
-              y: rect.y,
+              top: rect.top,
+              bottom: rect.bottom,
+              edge: surface?.getBoundingClientRect().top ?? 0,
             };
           }
         }
@@ -421,16 +425,17 @@ export function SelectionTools({
   const toggleMenu = (name: Menu) => setMenu(menu === name ? null : name);
   const toolbarWidth = Math.min(362, window.innerWidth - 16);
   const toolbarHeight = toolbarWidth < 360 ? 68 : 37;
-  const toolbarTop = target
-    ? Math.max(
-        8,
-        Math.min(
-          window.innerHeight - toolbarHeight - 8,
-          target.y - toolbarHeight - 8,
-        ),
-      )
-    : 0;
-  const menuPosition = { top: toolbarTop, height: toolbarHeight };
+  const edge = Math.max(0, target?.edge ?? 0);
+  const above = (target?.top ?? 0) - toolbarHeight - 8;
+  const below = (target?.bottom ?? 0) + 8;
+  const toolbarTop = Math.max(
+    8,
+    Math.min(
+      window.innerHeight - toolbarHeight - 8,
+      above >= edge ? above : below,
+    ),
+  );
+  const menuPosition = { top: toolbarTop, height: toolbarHeight, edge };
   return (
     <>
       {target && !linkOpen && (

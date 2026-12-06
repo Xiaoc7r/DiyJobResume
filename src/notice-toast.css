@@ -55,3 +55,8 @@
     animation: none;
   }
 }
+@media (max-width: 600px) {
+  .editor-toast {
+    top: 25px;
+  }
+}
