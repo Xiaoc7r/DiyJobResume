@@ -150,14 +150,11 @@ test("four modes have identical panel geometry, neutral night controls, and mode
         };
       }),
     );
-    if (mode === "模板制造") {
-      await expect(page.locator(".preview-toolbar .font-label")).toContainText(
-        "字体",
-      );
-    } else if (mode !== "自由模式") {
+    if (mode !== "自由模式") {
+      const fontLabel = mode === "模板制造" ? "模板字体" : "简历字体";
       await expect(
-        page.getByRole("combobox", { name: "简历字体", exact: true }),
-      ).toHaveAttribute("title", "简历字体");
+        page.getByRole("combobox", { name: fontLabel, exact: true }),
+      ).toHaveAttribute("title", fontLabel);
       await expect(
         page.locator(".preview-toolbar .font-label"),
       ).not.toContainText("字体");

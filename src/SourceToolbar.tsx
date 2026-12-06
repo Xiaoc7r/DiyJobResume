@@ -130,7 +130,6 @@ export function SourceToolbar({
             value={value.font}
             label="简历字体"
             onChange={(font) => onChange({ font })}
-            showLabel={false}
           />
           <button
             type="button"

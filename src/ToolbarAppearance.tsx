@@ -39,16 +39,13 @@ export function ToolbarFont({
   value,
   label,
   onChange,
-  showLabel = true,
 }: {
   value: Settings["font"];
   label: string;
   onChange: (font: Settings["font"]) => void;
-  showLabel?: boolean;
 }) {
   return (
     <label className="font-label">
-      {showLabel && "字体"}
       <select
         aria-label={label}
         title={label}
