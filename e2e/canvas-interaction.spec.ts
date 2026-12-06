@@ -39,10 +39,15 @@ test("document feedback floats, dismisses and expires without shifting the edito
     .locator(".doc-menu")
     .getByRole("button", { name: "删除", exact: true })
     .click();
-  await page
+  const confirm = page
     .locator(".doc-menu")
-    .getByRole("button", { name: "确定删除？", exact: true })
-    .click();
+    .getByRole("button", { name: "确定删除？", exact: true });
+  await page.mouse.move(0, 0);
+  await expect(confirm).toHaveCSS("background-color", "rgb(164, 69, 51)");
+  await confirm.hover();
+  await expect(confirm).toHaveCSS("background-color", "rgb(143, 55, 40)");
+  await expect(confirm).toHaveCSS("color", "rgb(255, 255, 255)");
+  await confirm.click();
   await expect(toast).toContainText("已删除「炒肉多示例简历QAQ」");
   await expect(toast).not.toHaveCSS("background-color", lightToast);
   await expect(toast).toHaveCSS("animation-duration", "3s");

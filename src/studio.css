@@ -466,6 +466,11 @@ a {
   outline: 2px solid #ad7358;
   outline-offset: 4px;
 }
+.format-toolbar,
+.selection-tools {
+  --toolbar-gap: 6px;
+  --toolbar-rule-margin: 2px;
+}
 .format-toolbar {
   display: flex;
   align-items: center;
@@ -1659,7 +1664,7 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--toolbar-gap);
   background: #fff;
   border: 1px solid #ded8d0;
   padding: 4px;
@@ -1668,6 +1673,12 @@ a {
   max-width: calc(100vw - 16px);
   flex-wrap: wrap;
   -webkit-tap-highlight-color: transparent;
+}
+.selection-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--toolbar-gap);
 }
 .selection-tools button:not(.color-trigger) {
   display: flex;
@@ -1699,7 +1710,12 @@ a {
 .selection-tools i {
   height: 17px;
   border-left: 1px solid var(--selection-divider, #e3ded8);
-  margin: 0 3px;
+  margin: 0 var(--toolbar-rule-margin);
+}
+@media (width < 416px) {
+  .selection-tools i {
+    display: none;
+  }
 }
 .selection-action {
   position: relative;
@@ -2689,10 +2705,14 @@ a {
   border-color: #e2b6a9;
   background: #fdf1ed;
 }
-.doc-actions button.danger.confirm {
-  background: #b8452f;
-  border-color: #b8452f;
+.studio .doc-actions button.danger.confirm {
+  background: var(--doc-confirm, #b8452f);
+  border-color: var(--doc-confirm, #b8452f);
   color: #fff;
+}
+.studio .doc-actions button.danger.confirm:hover:not(:disabled) {
+  background: var(--doc-confirm-hover, #9f3524);
+  border-color: var(--doc-confirm-hover, #9f3524);
 }
 @media (max-width: 1100px) {
   .doc-switch .document-name {
@@ -3014,13 +3034,12 @@ a {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 3px solid white;
+  border: 1px solid #a39a8e;
   border-radius: 7px;
-  outline: 1px solid #c9c5bf;
 }
-.color-control .color-trigger[aria-expanded="true"] {
-  outline: 2px solid #ae765b;
-  outline-offset: 1px;
+.color-control .color-trigger:is(:focus-visible, [aria-expanded="true"]) {
+  outline: 1px solid #ba8065;
+  outline-offset: 2px;
 }
 .color-popover {
   position: fixed;
