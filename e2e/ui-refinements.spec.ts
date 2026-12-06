@@ -32,6 +32,11 @@ test("rich and Markdown selections accept repeated palette clicks without resele
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await selectName(page);
+  const chip = page
+    .getByRole("button", { name: "文字颜色", exact: true })
+    .locator(".color-chip");
+  await expect(chip).toHaveCSS("width", "16px");
+  await expect(chip).toHaveCSS("height", "16px");
   let palette = page.getByRole("dialog", { name: "文字调色板", exact: true });
   for (const point of [
     { x: 30, y: 40 },

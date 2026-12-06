@@ -76,6 +76,9 @@
   margin-bottom: 10px;
 }
 .studio .format-toolbar {
+  --toolbar-action-padding: 5px;
+  --toolbar-action-width: calc(17px + 2 * var(--toolbar-action-padding));
+  --toolbar-option-margin: 2px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,7 +92,7 @@
 }
 .studio .format-toolbar > button {
   min-height: 28px;
-  padding: 5px;
+  padding: var(--toolbar-action-padding);
   flex: none;
 }
 .studio .format-toolbar > i,
@@ -102,7 +105,7 @@
   height: var(--toolbar-field-height, 28px);
 }
 .studio .free-check {
-  margin-inline: 2px;
+  margin-inline: var(--toolbar-option-margin);
 }
 @container (max-width: 640px) {
   .studio .format-toolbar {
@@ -165,7 +168,8 @@
   --toolbar-field-height: 24px;
   justify-content: center;
 }
-.source-toolbar :is(.toolbar-group, .toolbar-actions, .toolbar-media),
+.source-toolbar
+  :is(.toolbar-group, .toolbar-actions, .toolbar-media, .toolbar-font-tools),
 .toolbar-appearance,
 .toolbar-colors {
   display: flex;
@@ -176,16 +180,24 @@
   justify-content: center;
   flex-wrap: wrap;
 }
-.source-toolbar :is(.toolbar-group, .toolbar-actions, .toolbar-media) > button {
+.source-toolbar .toolbar-metrics {
+  gap: calc(var(--toolbar-gap) + 2 * var(--toolbar-option-margin));
+}
+.source-toolbar
+  :is(.toolbar-group, .toolbar-actions, .toolbar-media, .toolbar-font-tools)
+  > button {
   display: grid;
   place-items: center;
   flex: none;
-  width: var(--toolbar-field-height);
+  width: var(--toolbar-action-width);
   height: var(--toolbar-field-height);
   padding: 2px;
   border: 0;
   background: transparent;
   color: inherit;
+}
+.source-toolbar .color-control .color-trigger {
+  width: var(--toolbar-action-width);
 }
 .source-toolbar button:not(.color-trigger):hover:not(:disabled) {
   background: #e6e5e1;
@@ -266,9 +278,6 @@
   outline-offset: -2px;
 }
 @container (max-width: 635px) {
-  .studio .source-toolbar {
-    column-gap: 12px;
-  }
   .studio .source-toolbar > .source-group-divider {
     display: none;
   }
@@ -289,6 +298,8 @@
   background: #484842;
 }
 .selection-tools .color-control .color-trigger {
+  --color-chip-size: 16px;
+  --color-frame-size: 22px;
   height: 27px;
   width: 27px;
 }

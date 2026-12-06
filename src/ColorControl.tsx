@@ -158,7 +158,6 @@ export function ColorControl({
         ref={button}
         type="button"
         className="color-trigger"
-        style={{ backgroundColor: value }}
         aria-label={`${label}颜色`}
         title={showLabel ? undefined : `${label}颜色`}
         aria-haspopup="dialog"
@@ -170,7 +169,13 @@ export function ColorControl({
             setOpen(true);
           }
         }}
-      />
+      >
+        <span
+          className="color-chip"
+          aria-hidden="true"
+          style={{ backgroundColor: value }}
+        />
+      </button>
       {open &&
         createPortal(
           <div

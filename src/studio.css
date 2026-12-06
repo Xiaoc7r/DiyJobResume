@@ -3031,11 +3031,31 @@ a {
 }
 
 .color-control .color-trigger {
+  display: grid;
+  place-items: center;
   width: 24px;
   height: 24px;
   padding: 0;
+  border: 0;
+  background: transparent;
+}
+.color-trigger::before,
+.color-trigger .color-chip {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+.color-trigger::before {
+  content: "";
+  box-sizing: border-box;
+  width: var(--color-frame-size, 23px);
+  height: var(--color-frame-size, 23px);
   border: 1px solid #a39a8e;
-  border-radius: 7px;
+  border-radius: 6px;
+}
+.color-trigger .color-chip {
+  width: var(--color-chip-size, 17px);
+  height: var(--color-chip-size, 17px);
+  border-radius: 4px;
 }
 .color-control .color-trigger:is(:focus-visible, [aria-expanded="true"]) {
   outline: 1px solid #ba8065;

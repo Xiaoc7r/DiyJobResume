@@ -1,4 +1,71 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
+
+test("source toolbars match workshop spacing with icon-sized color chips", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  await page.getByRole("tab", { name: "模板制造", exact: true }).click();
+  const workshop = page.getByRole("toolbar", { name: "自由画布工具" });
+  const undo = workshop.getByRole("button", {
+    name: "自由模式撤销",
+    exact: true,
+  });
+  await expect(undo).toBeVisible();
+  const reference = await box(undo);
+  const referenceGlyph = await box(undo.locator("svg"));
+  const next = await box(
+    workshop.getByRole("button", { name: "自由模式重做", exact: true }),
+  );
+  const gap = next.x - reference.x - reference.width;
+  const divider = await box(workshop.locator(":scope > i").nth(1));
+  const beforeDivider = divider.x - next.x - next.width;
+  const afterDivider =
+    (await box(workshop.getByRole("button", { name: "复制选中元素" }))).x -
+    divider.x -
+    divider.width;
+  const snap = await box(workshop.locator(".free-check").first());
+  const grid = await box(workshop.locator(".free-check").nth(1));
+  const fieldGap = grid.x - snap.x - snap.width;
+
+  for (const mode of ["简单编辑", "Markdown"]) {
+    await page.getByRole("tab", { name: mode, exact: true }).click();
+    const toolbar = page.getByRole("toolbar", { name: "简历工具" });
+    const first = await box(
+      toolbar.getByRole("button", { name: "撤销", exact: true }),
+    );
+    const second = await box(
+      toolbar.getByRole("button", { name: "重做", exact: true }),
+    );
+    const rule = await box(toolbar.locator(".source-edit-actions > i").nth(1));
+    const upload = await box(
+      toolbar.getByRole("button", { name: "上传证件照", exact: true }),
+    );
+    expect(first.width).toBe(reference.width);
+    expect(second.x - first.x - first.width).toBeCloseTo(gap);
+    expect(rule.x - second.x - second.width).toBeCloseTo(beforeDivider);
+    expect(upload.x - rule.x - rule.width).toBeCloseTo(afterDivider);
+
+    const theme = toolbar.getByRole("button", { name: "主题颜色" });
+    const body = toolbar.getByRole("button", { name: "正文颜色" });
+    const themeBox = await box(theme);
+    expect((await box(body)).x - themeBox.x - themeBox.width).toBeCloseTo(gap);
+    for (const color of [theme, body]) {
+      const chip = await box(color.locator(".color-chip"));
+      expect(chip.width).toBe(referenceGlyph.width);
+      expect(chip.height).toBe(referenceGlyph.height);
+    }
+    const controls = await Promise.all([
+      ...(await toolbar.getByRole("group").all()).map(box),
+      box(toolbar.getByRole("combobox", { name: "简历字体" })),
+    ]);
+    for (let i = 1; i < controls.length; i += 1) {
+      expect(
+        controls[i].x - controls[i - 1].x - controls[i - 1].width,
+      ).toBeCloseTo(fieldGap);
+    }
+  }
+});
 
 test("header stays fixed while the editor resizes, toolbar ordering and typography settings", async ({
   page,
