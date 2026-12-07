@@ -250,7 +250,7 @@ export function readFreeDocument(raw: unknown): FreeDocument {
         result[key] = value[key];
     if (
       typeof value.fontFamily === "string" &&
-      /^[\w\s,-]{1,120}$/.test(value.fontFamily)
+      /^[\w\p{L}\s,-]{1,120}$/u.test(value.fontFamily)
     )
       result.fontFamily = value.fontFamily;
     if (tags && value.tags && typeof value.tags === "object")

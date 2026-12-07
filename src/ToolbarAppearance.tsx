@@ -57,18 +57,35 @@ export function ResumeFontSelect({
   label: string;
   onChange: (font: Settings["font"]) => void;
 }) {
+  const selected = resumeFonts[value];
+  const localHint =
+    "local" in selected
+      ? `${selected.label}使用本机已安装的字体，缺失时自动使用备用字体。`
+      : undefined;
   return (
     <select
       aria-label={label}
-      title={label}
+      aria-description={localHint}
+      title={localHint ?? label}
       value={value}
       onChange={(event) => {
         const next = event.target.value;
         if (isResumeFont(next)) onChange(next);
       }}
     >
+      {!resumeFontIds.includes(value) && (
+        <option value={value} hidden>
+          {selected.label}
+        </option>
+      )}
       {resumeFontIds.map((id) => (
-        <option key={id} value={id}>
+        <option
+          key={id}
+          value={id}
+          title={
+            "local" in resumeFonts[id] ? "使用本机已安装的字体" : undefined
+          }
+        >
           {resumeFonts[id].label}
         </option>
       ))}

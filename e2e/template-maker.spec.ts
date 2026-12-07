@@ -78,6 +78,9 @@ test("template workshop edits bright regions live and applies only heading and h
     "2",
   );
   await expect(page.locator(".free-detail-preview")).toHaveCount(0);
+  await page
+    .getByRole("combobox", { name: "模板字体" })
+    .selectOption("founderKai");
   await page.screenshot({ path: "../regions-workshop.png" });
   await page.getByRole("button", { name: "保存模板", exact: true }).click();
   const card = page.getByRole("button", {
@@ -96,6 +99,9 @@ test("template workshop edits bright regions live and applies only heading and h
     page.locator(".paper-workspace .template-region-art.region-section svg"),
   ).toHaveCount(4);
   await page.reload();
+  await expect(
+    page.locator(".paper-workspace .row-name .ink").first(),
+  ).toHaveCSS("font-family", /方正楷体简体.*Noto Serif SC/);
   await expect(
     page.locator(".paper-workspace .template-region-art.region-section svg"),
   ).toHaveCount(4);
