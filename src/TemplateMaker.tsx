@@ -25,7 +25,7 @@ import {
   saveUserTemplate,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
-import { ToolbarColors, ToolbarFont } from "./ToolbarAppearance";
+import { ToolbarColors, ToolbarFont, useFontPicker } from "./ToolbarAppearance";
 import { NumericInput } from "./interaction";
 import "./template-maker.css";
 
@@ -252,6 +252,14 @@ export function TemplateMaker({
       settings: { ...current.current.doc.settings, ...patch },
     });
   };
+  const fontPicker = useFontPicker({
+    scope: id,
+    value: doc.settings.font,
+    getText: () =>
+      current.current.doc.lines.map((line) => line.text).join("\n"),
+    onNotice,
+    onChange: (font) => patch({ font }),
+  });
   const slots = useMemo<TemplateStyle["slots"]>(
     () => ({
       name: {
@@ -465,7 +473,7 @@ export function TemplateMaker({
         />
         <button
           className="primary"
-          disabled={saving || !header || !section}
+          disabled={saving || !!fontPicker.pending || !header || !section}
           onClick={() => void save()}
         >
           <Save size={15} />
@@ -556,11 +564,7 @@ export function TemplateMaker({
           defaultColor="#000000"
           onChange={patch}
         />
-        <ToolbarFont
-          value={doc.settings.font}
-          label="模板字体"
-          onChange={(font) => patch({ font })}
-        />
+        <ToolbarFont picker={fontPicker} label="模板字体" />
       </div>
     </>
   );

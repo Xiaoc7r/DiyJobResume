@@ -1,7 +1,1 @@
-@font-face {
-  font-family: "Chill G Sans";
-  src: url("../../node_modules/.cache/diy-job-resume/chill-g.woff2")
-    format("woff2");
-  font-style: normal;
-  font-display: swap;
-}
+@import "../../node_modules/.cache/diy-job-resume/subsets-v1/chill-g/font.css";

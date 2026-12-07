@@ -3,7 +3,7 @@
   color: var(--accent);
   border-bottom-color: transparent;
   box-shadow: inset 0 -2.5px var(--accent);
-  font-family: "Noto Serif SC", serif;
+  font-family: var(--noir-section-font, "Noto Serif SC", serif);
 }
 .template-noir .row-section .ink {
   position: relative;

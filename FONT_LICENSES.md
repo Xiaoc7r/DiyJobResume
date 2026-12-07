@@ -24,6 +24,6 @@
 | Source Serif 4 | https://github.com/adobe-fonts/source-serif | [OFL](public/licenses/source-serif-4.txt) |
 | IBM Plex Mono | https://github.com/IBM/plex | [OFL](public/licenses/ibm-plex-mono.txt) |
 
-字体发布包保留相应作者的版权声明。寒蝉端黑体和寒蝉高黑体在构建时用 WOFF2 压缩。抖音美好体使用权利人发布的原始 TTF 文件。霞鹜文楷的网页打包工具使用 [MIT](public/licenses/lxgw-wenkai-webfont.txt)。
+字体发布包保留相应作者的版权声明。寒蝉端黑体和寒蝉高黑体在构建时生成覆盖全部原版字符的 WOFF2 子集。寒蝉端黑体的网页分包使用独立字体家族名称 Chill Text Sans，保留原字体的版权和授权记录。抖音美好体的原版 TTF 文件仅转为保留字体数据的 WOFF2。霞鹜文楷的网页打包工具使用 [MIT](public/licenses/lxgw-wenkai-webfont.txt)。
 
 简历字体由本站提供。浏览器仅在当前字库缺少个别字符时，调用字体栈中的备用字库。旧草稿和自制模板中引用的原本机字体会映射到相应的网页字体。

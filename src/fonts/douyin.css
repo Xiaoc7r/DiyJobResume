@@ -1,6 +1,7 @@
 @font-face {
   font-family: "Douyin Sans";
-  src: url("./DouyinSansBold.ttf") format("truetype");
+  src: url("../../node_modules/.cache/diy-job-resume/subsets-v1/douyin.woff2")
+    format("woff2");
   font-style: normal;
   font-weight: 700;
   font-display: swap;

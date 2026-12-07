@@ -215,6 +215,27 @@
 .toolbar-appearance :is(.color-control, .font-label) {
   color: #706a61;
 }
+.resume-font-control {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.resume-font-loading {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: light-dark(#f8f7f5, #302e29);
+  color: light-dark(#4b443b, #e1dcd4);
+  box-shadow: 0 2px 8px #0002;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .format-toolbar .font-label select {
   padding-block: 2px;
   max-width: 106px;

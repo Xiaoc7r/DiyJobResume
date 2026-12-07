@@ -59,7 +59,7 @@ import type {
 } from "./flow";
 import { lineHtml, editableText, rowStyle } from "./render";
 import { loadResumeFonts, resumeFonts, useResumeFont } from "./resumeFonts";
-import { ResumeFontSelect } from "./ToolbarAppearance";
+import { ResumeFontSelect, useFontPicker } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
 import { withColumns } from "./formatting";
 import { NumericInput, holdDrag, trackPointer } from "./interaction";
@@ -865,6 +865,13 @@ export default function Studio() {
       { ...ref.current, settings: { ...ref.current.settings, ...patch } },
       "settings",
     );
+  const fontPicker = useFontPicker({
+    scope: activeId,
+    value: doc.settings.font,
+    getText: () => ref.current.lines.map((line) => line.text).join("\n"),
+    onNotice: setNotice,
+    onChange: (font) => settings({ font }),
+  });
   // 把当前文档写回简历列表（切文档、新建、删除前也会调用一次）
   const flushSave = () => {
     freeApi.current?.flush();
@@ -1490,6 +1497,10 @@ export default function Studio() {
         ? "center"
         : view.settings.headerAlign,
     fontFamily: resumeFonts[view.settings.font].stack,
+    "--noir-section-font":
+      view.settings.font === "sans"
+        ? undefined
+        : resumeFonts[view.settings.font].stack,
     color: view.settings.color,
   } as CSSProperties;
   const resizeSidebar = (e: ReactPointerEvent) => {
@@ -2546,7 +2557,7 @@ export default function Studio() {
           </div>
           <button
             className="primary"
-            disabled={exportBusy || mode === "maker"}
+            disabled={exportBusy || !!fontPicker.pending || mode === "maker"}
             onClick={async () => {
               if (mode === "free") {
                 await freeApi.current?.print();
@@ -2927,6 +2938,7 @@ export default function Studio() {
             {freeEntering && <FreeLoading overlay />}
             <SourceToolbar
               key={mode}
+              fontPicker={fontPicker}
               markdown={mode === "md"}
               value={doc.settings}
               defaultAccent={currentTemplate.color}
@@ -3646,11 +3658,7 @@ export default function Studio() {
                   )}
                   <label className="number-label">
                     <span>字体</span>{" "}
-                    <ResumeFontSelect
-                      label="简历字体"
-                      value={doc.settings.font}
-                      onChange={(font) => settings({ font })}
-                    />
+                    <ResumeFontSelect picker={fontPicker} label="简历字体" />
                   </label>
                 </div>
                 <button className="primary" onClick={() => setModal(null)}>

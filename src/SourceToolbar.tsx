@@ -9,7 +9,11 @@ import {
   AlignJustify,
 } from "lucide-react";
 import { ToolbarStepper } from "./NumberField";
-import { ToolbarColors, ToolbarFont } from "./ToolbarAppearance";
+import {
+  ToolbarColors,
+  ToolbarFont,
+  type FontPicker,
+} from "./ToolbarAppearance";
 import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
 import type { Settings } from "./flow";
 export function SourceToolbar({
@@ -26,6 +30,7 @@ export function SourceToolbar({
   onCrest,
   onCss,
   onTypes,
+  fontPicker,
 }: {
   children: ReactNode;
   markdown: boolean;
@@ -40,6 +45,7 @@ export function SourceToolbar({
   onCrest: () => void;
   onCss: () => void;
   onTypes: () => void;
+  fontPicker: FontPicker;
 }) {
   const [help, setHelp] = useState(false);
   const helpId = useId();
@@ -139,11 +145,7 @@ export function SourceToolbar({
               onChange={(lineHeight) => onChange({ lineHeight })}
             />
             <div className="toolbar-font-tools">
-              <ToolbarFont
-                value={value.font}
-                label="简历字体"
-                onChange={(font) => onChange({ font })}
-              />
+              <ToolbarFont picker={fontPicker} label="简历字体" />
               <ToolbarHelpButton
                 mode={helpMode}
                 id={helpId}

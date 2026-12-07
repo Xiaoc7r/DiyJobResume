@@ -8,7 +8,7 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (
-      /(?:(?:lxgwwenkai|lxgw-wenkai-tc|ma-shan-zheng|zcool-|source-sans-3|source-serif-4|ibm-plex-mono|\/inter-|chill-(?:duan|g)|lxgw-marker-gothic|zhuque|\/[LS][1-5]_).*\.woff2|\/DouyinSansBold-.*\.ttf)$/i.test(
+      /(?:lxgwwenkai|lxgw-wenkai-tc|ma-shan-zheng|zcool-|source-sans-3|source-serif-4|ibm-plex-mono|\/inter-|chill-(?:duan|g)|douyin-|lxgw-marker-gothic|zhuque|\/[LS][1-5]_).*\.woff2$/i.test(
         path,
       )
     )
@@ -52,16 +52,28 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   expect(
     optionalFontRequests.every((path) => path.includes("lxgwwenkai-")),
   ).toBe(true);
+  await picker.selectOption("pingfang");
+  await expect(picker).toHaveValue("pingfang");
   await expect(page.locator(".save-state")).toHaveText("已保存到本机");
   await page.reload();
-  await expect(picker).toHaveValue("wenkaiSC");
-  await expect.poll(loaded).toBe(true);
+  await expect(picker).toHaveValue("pingfang");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.fonts].some(
+          (face) =>
+            face.family.replaceAll('"', "") === "Chill Text Sans" &&
+            face.status === "loaded",
+        ),
+      ),
+    )
+    .toBe(true);
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: /本页 SVG/ }).click();
   const download = await downloadEvent;
   const svg = await readFile((await download.path())!, "utf8");
-  expect(svg).toContain("LXGW WenKai");
+  expect(svg).toContain("Chill Text Sans");
   expect(svg).toMatch(/data:[^,;]+;base64,/);
 });
 
@@ -83,7 +95,7 @@ test("all thirteen font choices render the advertised web face without installed
     ["founderKai", /LXGW WenKai GB|霞鹜文楷/],
     ["wenkaiSC", /LXGW WenKai(?! GB)/],
     ["fangsong", /Zhuque/],
-    ["pingfang", /Chill.*Duan|寒蝉端黑/],
+    ["pingfang", /Chill.*Text|寒蝉端黑/],
     ["nunito", /Nunito/],
     ["inter", /\bInter\b/],
     ["sourceSerif", /Source Serif/],
@@ -116,5 +128,48 @@ test("all thirteen font choices render the advertised web face without installed
         { message: `Actual rendered font for ${id}` },
       )
       .toMatch(family);
+  }
+});
+
+test("font changes keep the paper and export consistent during a slow or failed load", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const picker = page.getByRole("combobox", { name: "简历字体", exact: true });
+  const paper = page.locator(".paper-workspace .resume-paper").first();
+  const exportPdf = page.getByRole("button", { name: "导出 PDF", exact: true });
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/chill-duan-.*\.woff2$/, async (route) => {
+    await hold;
+    await route.continue();
+  });
+  try {
+    await picker.selectOption("pingfang");
+    await expect(picker).toHaveAttribute("aria-busy", "true");
+    await expect(exportPdf).toBeDisabled();
+    await expect(paper).toHaveCSS("font-family", /Noto Sans SC/);
+
+    await picker.selectOption("serif");
+    await expect(picker).toHaveValue("serif");
+    await expect(exportPdf).toBeEnabled();
+    release();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(paper).toHaveCSS("font-family", /^"?Noto Serif SC/);
+
+    const asset = /douyin-.*\.woff2(?:\?.*)?$/;
+    await page.route(asset, (route) => route.abort(), { times: 1 });
+    await picker.selectOption("dingtalk");
+    await expect(page.getByText(/抖音美好体.*加载失败/)).toBeVisible();
+    await expect(picker).toHaveValue("serif");
+    await expect(exportPdf).toBeEnabled();
+    await expect(paper).toHaveCSS("font-family", /^"?Noto Serif SC/);
+
+    await picker.selectOption("dingtalk");
+    await expect(picker).toHaveValue("dingtalk");
+    await expect(paper).toHaveCSS("font-family", /^"?Douyin Sans/);
+    await expect(exportPdf).toBeEnabled();
+  } finally {
+    release();
   }
 });
