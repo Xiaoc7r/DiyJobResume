@@ -1,0 +1,7 @@
+@font-face {
+  font-family: "Douyin Sans";
+  src: url("./DouyinSansBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}

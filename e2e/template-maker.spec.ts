@@ -101,7 +101,7 @@ test("template workshop edits bright regions live and applies only heading and h
   await page.reload();
   await expect(
     page.locator(".paper-workspace .row-name .ink").first(),
-  ).toHaveCSS("font-family", /方正楷体简体.*Noto Serif SC/);
+  ).toHaveCSS("font-family", /LXGW WenKai GB Screen.*Noto Serif SC/);
   await expect(
     page.locator(".paper-workspace .template-region-art.region-section svg"),
   ).toHaveCount(4);

@@ -16,6 +16,6 @@ export default defineConfig({
     command: "npm run build && npm run preview -- --port 5194 --strictPort",
     url: "http://127.0.0.1:5194",
     reuseExistingServer: false,
-    timeout: 120000,
+    timeout: 240000,
   },
 });

@@ -1,57 +1,53 @@
 import { useEffect, useState } from "react";
 import type { TemplateStyle } from "./templateStyle";
 
+// Keep the existing IDs for drafts saved when these slots used system fonts.
 export const resumeFonts = {
   sans: { label: "思源黑体", stack: '"Noto Sans SC", sans-serif' },
   serif: { label: "思源宋体", stack: '"Noto Serif SC", serif' },
   founderKai: {
-    label: "方正楷体",
-    stack:
-      '"方正楷体简体", "方正楷体_GBK", "方正楷体", "FZKai-Z03", "Noto Serif SC", serif',
-    local: true,
+    label: "霞鹜文楷 GB",
+    stack: '"LXGW WenKai GB Screen", "Noto Serif SC", serif',
   },
   wenkaiSC: {
     label: "霞鹜文楷",
     stack: '"LXGW WenKai", "Noto Serif SC", serif',
   },
   fangsong: {
-    label: "仿宋_GB2312",
-    stack:
-      '"仿宋_GB2312", "FangSong_GB2312", "FangSong", "Noto Serif SC", serif',
-    local: true,
+    label: "朱雀仿宋",
+    stack: '"Zhuque Fangsong", "Noto Serif SC", serif',
   },
   pingfang: {
-    label: "苹果方正",
-    stack: '"PingFang SC", "Noto Sans SC", sans-serif',
-    local: true,
+    label: "寒蝉端黑体",
+    stack: '"Chill Duan Sans", "Noto Sans SC", sans-serif',
   },
-  nunito: { label: "Nunito", stack: '"Nunito", "Noto Sans SC", sans-serif' },
-  inter: { label: "Inter", stack: '"Inter", "Noto Sans SC", sans-serif' },
+  nunito: {
+    label: "Nunito",
+    stack: '"Nunito", "975Maru SC", "Noto Sans SC", sans-serif',
+  },
+  inter: {
+    label: "Inter",
+    stack: '"Inter", "Noto Sans SC", sans-serif',
+  },
   sourceSerif: {
     label: "Source Serif 4",
     stack: '"Source Serif 4", "Noto Serif SC", serif',
   },
   yahei: {
-    label: "微软雅黑",
-    stack: '"Microsoft YaHei", "微软雅黑", "Noto Sans SC", sans-serif',
-    local: true,
+    label: "寒蝉高黑体",
+    stack: '"Chill G Sans", "Noto Sans SC", sans-serif',
   },
   dingtalk: {
-    label: "钉钉进步体",
-    stack: '"DingTalk JinBuTi", "钉钉进步体", "Noto Sans SC", sans-serif',
-    local: true,
+    label: "抖音美好体",
+    stack: '"Douyin Sans", "Noto Sans SC", sans-serif',
   },
   puhuiti: {
-    label: "阿里巴巴普惠体",
-    stack:
-      '"Alibaba PuHuiTi 3.0", "Alibaba PuHuiTi 3.0 55 Regular", "Alibaba PuHuiTi 2.0", "Alibaba PuHuiTi", "Noto Sans SC", sans-serif',
-    local: true,
+    label: "霞鹜漫黑",
+    stack: '"LXGW Marker Gothic", "Noto Sans SC", sans-serif',
   },
   shuyuan: {
-    label: "仓耳舒圆体",
-    stack:
-      '"仓耳舒圆体 W01", "仓耳舒圆体W01", "Tsanger ShuYuan W01", "TsangerShuYuan W01", "仓耳舒圆体", "Noto Sans SC", sans-serif',
-    local: true,
+    label: "975 圆体",
+    stack: '"975Maru SC", "Noto Sans SC", sans-serif',
   },
   // Preserve the font choices in drafts and templates saved before this menu.
   wenkai: {
@@ -101,6 +97,14 @@ export function isResumeFont(value: unknown): value is ResumeFont {
 
 // Unicode ranges let the browser fetch only the applicable subsets.
 const loaders: Partial<Record<ResumeFont, () => Promise<unknown>>> = {
+  founderKai: () => import("cn-fontsource-lxgw-wen-kai-gb-screen/font.css"),
+  fangsong: () => import("@free-fonts/zhuque-fangsong/zhuque-fangsong.css"),
+  pingfang: () => import("./fonts/chill-duan.css"),
+  yahei: () => import("./fonts/chill-g.css"),
+  dingtalk: () => import("./fonts/douyin.css"),
+  puhuiti: () => import("@fontsource/lxgw-marker-gothic/400.css"),
+  shuyuan: () => import("cn-fontsource-975-maru-sc-regular/font.css"),
+  nunito: () => loadResumeFont("shuyuan"),
   wenkaiSC: () =>
     Promise.all([
       import("lxgw-wenkai-webfont/lxgwwenkai-regular.css"),
@@ -158,6 +162,21 @@ const fontsByFamily = new Map(
     id,
   ]),
 );
+
+const replacedLocalFamilies = new Map<string, ResumeFont>([
+  ["方正楷体简体", "founderKai"],
+  ["仿宋_GB2312", "fangsong"],
+  ["PingFang SC", "pingfang"],
+  ["Microsoft YaHei", "yahei"],
+  ["DingTalk JinBuTi", "dingtalk"],
+  ["Alibaba PuHuiTi 3.0", "puhuiti"],
+  ["仓耳舒圆体 W01", "shuyuan"],
+]);
+
+export function restoreTemplateFontStack(stack: string) {
+  const font = replacedLocalFamilies.get(primaryFamily(stack));
+  return font ? resumeFonts[font].stack.replaceAll('"', "") : stack;
+}
 
 export function loadResumeFonts(font: ResumeFont, slots?: FontSlots) {
   const selected = new Set([font]);

@@ -13,8 +13,11 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\" e2e \"*.ts\" \"*.json\" \".github/workflows/*.yml\""
   },
   "dependencies": {
+    "@fontpkg/chill-duan-sans-vf": "1.300.3",
+    "@fontpkg/chill-g-sans": "1.0.0",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/inter": "5.3.1",
+    "@fontsource/lxgw-marker-gothic": "5.3.2",
     "@fontsource/lxgw-wenkai-tc": "5.3.2",
     "@fontsource/ma-shan-zheng": "5.3.2",
     "@fontsource/noto-sans-sc": "^5.3.0",
@@ -24,6 +27,9 @@
     "@fontsource/source-serif-4": "5.3.2",
     "@fontsource/zcool-qingke-huangyou": "5.3.1",
     "@fontsource/zcool-xiaowei": "5.3.1",
+    "@free-fonts/zhuque-fangsong": "1.0.0",
+    "cn-fontsource-975-maru-sc-regular": "1.0.1",
+    "cn-fontsource-lxgw-wen-kai-gb-screen": "1.0.6",
     "fabric": "7.4.0",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.468.0",
@@ -44,7 +50,8 @@
     "prettier": "^3.6.2",
     "typescript": "~5.9.2",
     "vite": "^7.1.7",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "woff2-encoder": "2.0.0"
   },
   "license": "PolyForm-Noncommercial-1.0.0"
 }

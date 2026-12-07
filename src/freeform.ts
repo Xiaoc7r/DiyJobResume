@@ -1,5 +1,6 @@
 import type { Resume } from "./flow";
 import type { CSSProperties } from "react";
+import { restoreTemplateFontStack } from "./resumeFonts";
 
 export interface SourceDesign {
   minHeight?: number;
@@ -252,7 +253,7 @@ export function readFreeDocument(raw: unknown): FreeDocument {
       typeof value.fontFamily === "string" &&
       /^[\w\p{L}\s,-]{1,120}$/u.test(value.fontFamily)
     )
-      result.fontFamily = value.fontFamily;
+      result.fontFamily = restoreTemplateFontStack(value.fontFamily);
     if (tags && value.tags && typeof value.tags === "object")
       result.tags = Object.fromEntries(
         Object.entries(value.tags)

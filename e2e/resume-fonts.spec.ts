@@ -8,7 +8,7 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (
-      /(?:lxgwwenkai|lxgw-wenkai-tc|ma-shan-zheng|zcool-|source-sans-3|source-serif-4|ibm-plex-mono|\/inter-).*\.woff2$/.test(
+      /(?:(?:lxgwwenkai|lxgw-wenkai-tc|ma-shan-zheng|zcool-|source-sans-3|source-serif-4|ibm-plex-mono|\/inter-|chill-(?:duan|g)|lxgw-marker-gothic|zhuque|\/[LS][1-5]_).*\.woff2|\/DouyinSansBold-.*\.ttf)$/i.test(
         path,
       )
     )
@@ -20,30 +20,22 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   await expect(picker.locator("option")).toHaveText([
     "思源黑体",
     "思源宋体",
-    "方正楷体",
+    "霞鹜文楷 GB",
     "霞鹜文楷",
-    "仿宋_GB2312",
-    "苹果方正",
+    "朱雀仿宋",
+    "寒蝉端黑体",
     "Nunito",
     "Inter",
     "Source Serif 4",
-    "微软雅黑",
-    "钉钉进步体",
-    "阿里巴巴普惠体",
-    "仓耳舒圆体",
+    "寒蝉高黑体",
+    "抖音美好体",
+    "霞鹜漫黑",
+    "975 圆体",
   ]);
   expect(optionalFontRequests).toEqual([]);
 
   await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
   await page.locator("[data-simple]").first().fill("楷体简历");
-  await picker.selectOption("yahei");
-  await expect(picker).toHaveAttribute("title", /本机已安装/);
-  await expect(
-    page.locator(".paper-workspace .resume-paper").first(),
-  ).toHaveCSS("font-family", /Microsoft YaHei.*Noto Sans SC/);
-  expect(optionalFontRequests).toEqual([]);
-  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
-  await expect(picker).toHaveValue("yahei");
   await picker.selectOption("wenkaiSC");
   const loaded = () =>
     page.evaluate(() =>
@@ -71,4 +63,58 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   const svg = await readFile((await download.path())!, "utf8");
   expect(svg).toContain("LXGW WenKai");
   expect(svg).toMatch(/data:[^,;]+;base64,/);
+});
+
+test("all thirteen font choices render the advertised web face without installed fonts", async ({
+  page,
+}) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  await cdp.send("CSS.setLocalFontsEnabled", { enabled: false });
+  await page.goto("/");
+  await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
+  const editor = page.locator("[data-simple]").first();
+  const picker = page.getByRole("combobox", { name: "简历字体", exact: true });
+  const { root } = await cdp.send("DOM.getDocument");
+  const expected = [
+    ["sans", /Noto Sans SC/],
+    ["serif", /Noto Serif SC/],
+    ["founderKai", /LXGW WenKai GB|霞鹜文楷/],
+    ["wenkaiSC", /LXGW WenKai(?! GB)/],
+    ["fangsong", /Zhuque/],
+    ["pingfang", /Chill.*Duan|寒蝉端黑/],
+    ["nunito", /Nunito/],
+    ["inter", /\bInter\b/],
+    ["sourceSerif", /Source Serif/],
+    ["yahei", /Chill G Sans|ChillGSans|寒蝉高黑/],
+    ["dingtalk", /Douyin\s?Sans|抖音/],
+    ["puhuiti", /LXGW Marker Gothic/],
+    ["shuyuan", /975Maru|975.*圆/],
+  ] as const;
+  for (const [id, family] of expected) {
+    await editor.fill(
+      ["nunito", "inter", "sourceSerif"].includes(id) ? "Resume" : "简历排版",
+    );
+    await picker.selectOption(id);
+    await expect
+      .poll(
+        async () => {
+          const { nodeId } = await cdp.send("DOM.querySelector", {
+            nodeId: root.nodeId,
+            selector: ".paper-workspace .resume-paper .ink",
+          });
+          if (!nodeId) return "";
+          const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", {
+            nodeId,
+          });
+          return fonts
+            .filter((font) => font.isCustomFont && font.glyphCount >= 2)
+            .map((font) => font.familyName)
+            .join(", ");
+        },
+        { message: `Actual rendered font for ${id}` },
+      )
+      .toMatch(family);
+  }
 });
