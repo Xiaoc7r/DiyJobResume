@@ -13,9 +13,17 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\" e2e \"*.ts\" \"*.json\" \".github/workflows/*.yml\""
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/lxgw-wenkai-tc": "5.3.2",
+    "@fontsource/ma-shan-zheng": "5.3.2",
     "@fontsource/noto-sans-sc": "^5.3.0",
     "@fontsource/noto-serif-sc": "^5.3.0",
     "@fontsource/nunito": "^5.3.0",
+    "@fontsource/source-sans-3": "5.3.2",
+    "@fontsource/source-serif-4": "5.3.2",
+    "@fontsource/zcool-qingke-huangyou": "5.3.1",
+    "@fontsource/zcool-xiaowei": "5.3.1",
     "fabric": "7.4.0",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.468.0",

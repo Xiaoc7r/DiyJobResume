@@ -57,7 +57,9 @@ import type {
   Kind,
   Template,
 } from "./flow";
-import { lineHtml, editableText, fonts, rowStyle } from "./render";
+import { lineHtml, editableText, rowStyle } from "./render";
+import { loadResumeFonts, resumeFonts, useResumeFont } from "./resumeFonts";
+import { ResumeFontSelect } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
 import { withColumns } from "./formatting";
 import { NumericInput, holdDrag, trackPointer } from "./interaction";
@@ -537,7 +539,6 @@ export default function Studio() {
     };
   }, [zoom, leftWidth, autoZoom]);
   const [pages, setPages] = useState<Piece[][]>([[]]),
-    [fontVersion, setFontVersion] = useState(0),
     [picSelection, setPicSelection] = useState("");
   const [hovered, setHovered] = useState(""),
     [hoverGroup, setHoverGroup] = useState(""),
@@ -580,6 +581,10 @@ export default function Studio() {
     y: number;
   } | null>(null);
   const view = preview?.doc ?? doc;
+  const fontVersion = useResumeFont(
+    view.settings.font,
+    view.templateStyle?.slots,
+  );
   const viewLinesById = useMemo(
     () => new Map(view.lines.map((line) => [line.id, line])),
     [view.lines],
@@ -1011,12 +1016,6 @@ export default function Studio() {
     if (!activate(remaining[Math.max(0, index - 1)], remaining)) return;
     setNotice(`已删除「${removed.name}」`);
   };
-  useEffect(() => {
-    const loaded = () => setFontVersion((n) => n + 1);
-    document.fonts.ready.then(loaded);
-    document.fonts.addEventListener("loadingdone", loaded);
-    return () => document.fonts.removeEventListener("loadingdone", loaded);
-  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -1490,7 +1489,7 @@ export default function Studio() {
       view.settings.headerAlign === "template"
         ? "center"
         : view.settings.headerAlign,
-    fontFamily: fonts[view.settings.font],
+    fontFamily: resumeFonts[view.settings.font].stack,
     color: view.settings.color,
   } as CSSProperties;
   const resizeSidebar = (e: ReactPointerEvent) => {
@@ -2580,7 +2579,15 @@ export default function Studio() {
                 }
                 let timeout: ReturnType<typeof setTimeout> | undefined;
                 const fontsReady = await Promise.race([
-                  document.fonts.ready.then(() => true),
+                  loadResumeFonts(
+                    ref.current.settings.font,
+                    ref.current.templateStyle?.slots,
+                  )
+                    .then(() => document.fonts.ready)
+                    .then(
+                      () => true,
+                      () => false,
+                    ),
                   new Promise<boolean>((resolve) => {
                     timeout = setTimeout(() => resolve(false), 5000);
                   }),
@@ -3639,17 +3646,11 @@ export default function Studio() {
                   )}
                   <label className="number-label">
                     <span>字体</span>{" "}
-                    <select
-                      aria-label="简历字体"
+                    <ResumeFontSelect
+                      label="简历字体"
                       value={doc.settings.font}
-                      onChange={(e) =>
-                        settings({ font: e.target.value as Settings["font"] })
-                      }
-                    >
-                      <option value="sans">Noto 黑体</option>
-                      <option value="serif">Noto 宋体</option>
-                      <option value="nunito">Nunito</option>
-                    </select>
+                      onChange={(font) => settings({ font })}
+                    />
                   </label>
                 </div>
                 <button className="primary" onClick={() => setModal(null)}>

@@ -571,6 +571,10 @@ a {
   color: var(--ink);
   font-family: "Noto Sans SC", sans-serif;
 }
+:is(.resume-paper, .measure-host) {
+  /* Several open fonts ship only a regular face. Keep emphasis in those fonts. */
+  font-synthesis-weight: auto;
+}
 .flow-row {
   position: relative;
   min-height: 1em;
@@ -1860,7 +1864,10 @@ a {
   color: #292722;
   line-height: 26px;
 }
-.flow-row em,
+.flow-row em {
+  font-style: italic;
+  font-synthesis: style weight;
+}
 .simple-input em {
   font-style: italic;
   font-synthesis: style;

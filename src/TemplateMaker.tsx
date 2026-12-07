@@ -11,7 +11,8 @@ import {
   sourceFrameStyle,
 } from "./freeform";
 import type { FreeDocument } from "./freeform";
-import { fonts, lineHtml, rowStyle } from "./render";
+import { lineHtml, rowStyle } from "./render";
+import { resumeFonts, useResumeFont } from "./resumeFonts";
 import { measureRow } from "./paperLayout";
 import { lineDesignResolver } from "./templateStyle";
 import type { TemplateStyle } from "./templateStyle";
@@ -194,8 +195,8 @@ export function TemplateMaker({
     [id, setId] = useState(initial.id),
     [areas, setAreas] = useState(initial.regions);
   const [pages, setPages] = useState<Piece[][]>([[]]),
-    [fontVersion, setFontVersion] = useState(0),
     [saving, setSaving] = useState(false);
+  const fontVersion = useResumeFont(doc.settings.font);
   const [scope, setScope] = useState<"section" | "header">("section"),
     [drawOffset, setDrawOffset] = useState(0);
   const current = useRef({ doc, name, id, areas });
@@ -255,19 +256,19 @@ export function TemplateMaker({
     () => ({
       name: {
         fontSize: doc.settings.types.name.size,
-        fontFamily: fonts[doc.settings.font].replaceAll('"', ""),
+        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
         color: doc.settings.color,
         lineHeight: doc.settings.lineHeight,
       },
       contact: {
         fontSize: Math.round(doc.settings.types.name.size * 0.55 * 10) / 10,
-        fontFamily: fonts[doc.settings.font].replaceAll('"', ""),
+        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
         color: doc.settings.color,
         lineHeight: doc.settings.lineHeight,
       },
       section: {
         fontSize: doc.settings.types.section.size,
-        fontFamily: fonts[doc.settings.font].replaceAll('"', ""),
+        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
         color: doc.settings.accent,
         lineHeight: doc.settings.lineHeight,
       },
@@ -291,7 +292,7 @@ export function TemplateMaker({
     [doc, mockStyle],
   );
   const paperStyle = {
-    fontFamily: fonts.sans,
+    fontFamily: resumeFonts.sans.stack,
     color: "#000000",
     "--ink": "#000000",
     "--accent": doc.settings.accent,
@@ -390,12 +391,6 @@ export function TemplateMaker({
     return () => clearTimeout(timer);
   }, [doc, name, id, areas]);
   useEffect(() => () => persist(), []);
-  useEffect(() => {
-    const done = () => setFontVersion((n) => n + 1);
-    void document.fonts.ready.then(done);
-    document.fonts.addEventListener("loadingdone", done);
-    return () => document.fonts.removeEventListener("loadingdone", done);
-  }, []);
   const travel = (back: boolean) => {
     const from = back ? history.current.past : history.current.future,
       to = back ? history.current.future : history.current.past,

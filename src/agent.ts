@@ -8,6 +8,7 @@ import {
 } from "./flow";
 import type { Kind, Line, Resume, Settings, Template } from "./flow";
 import { contentToLines } from "./importText";
+import { isResumeFont, resumeFontIds, resumeFonts } from "./resumeFonts";
 import type { AgentSummary, AgentTurn } from "./agentHistory";
 export type { AgentSummary, AgentTurn } from "./agentHistory";
 
@@ -37,7 +38,6 @@ const KINDS: Exclude<Kind, "blank">[] = [
   "h5",
   "h6",
 ];
-const FONT_KEYS: Settings["font"][] = ["sans", "serif", "nunito"];
 const TEMPLATE_IDS = templates.map((t) => t.id);
 
 export const defaultAgentConfig = (): AgentConfig => ({
@@ -159,7 +159,7 @@ export const AGENT_SYSTEM_PROMPT = `你是简历助手。用户会用中文描�
 
 可用动作（actions 是数组，按顺序执行）：
 1 {"type":"template","template":"blue|black|ribbon|academic|teal|violet"} 换模板
-2 {"type":"font","font":"sans|serif|nunito"} 换字体
+2 {"type":"font","font":"${resumeFontIds.join("|")}"} 换字体
 3 {"type":"fontSize","kind":"name|section|entry|text|bullet|ordered|h4|h5|h6|all","size":10到32的数字} 字号
 4 {"type":"lineHeight","value":1.15到2.2} 行高
 5 {"type":"spacing","kind":"同上","before":0到24,"after":0到24} 段前段后（px）
@@ -521,15 +521,13 @@ export function applyAgentActions(
       };
       notes.push(`切换模板为「${templates.find((t) => t.id === id)!.name}」`);
     } else if (type === "font") {
-      const font = String(action.font || "") as Settings["font"];
-      if (!FONT_KEYS.includes(font)) {
+      const font = action.font;
+      if (!isResumeFont(font)) {
         skipped.push("不认识的字体");
         continue;
       }
       next = withSettings(next, { font });
-      notes.push(
-        `字体改为 ${font === "sans" ? "黑体" : font === "serif" ? "宋体" : "Nunito"}`,
-      );
+      notes.push(`字体改为 ${resumeFonts[font].label}`);
     } else if (type === "fontSize") {
       const kinds = pickKinds(action.kind);
       const size = num(action.size, 10, 32, 0);

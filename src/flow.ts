@@ -6,6 +6,7 @@ import type { TemplateStyle } from "./templateStyle";
 import type { ExperienceBlock } from "./experience";
 import { readFreeDocument } from "./freeform";
 import type { FreeDocument } from "./freeform";
+import { isResumeFont, type ResumeFont } from "./resumeFonts";
 export { demoFor } from "./samples";
 export const PAGE = { width: 794, height: 1123 };
 export const STORAGE_KEY = "diyjobresume.document.v2";
@@ -81,7 +82,7 @@ export interface Settings {
   right: number;
   color: string;
   accent: string;
-  font: "sans" | "serif" | "nunito";
+  font: ResumeFont;
   lineHeight: number;
   types: Record<Exclude<Kind, "blank">, TypeStyle>;
 }
@@ -610,7 +611,7 @@ export function readResume(raw: unknown): Resume {
   d.right = numeric(s.right, 42, 12, 150);
   d.color = hex(s.color, d.color);
   d.accent = hex(s.accent, d.accent);
-  d.font = ["sans", "serif", "nunito"].includes(s.font) ? s.font : "sans";
+  d.font = isResumeFont(s.font) ? s.font : "sans";
   if (typeof s.justify === "boolean") d.justify = s.justify;
   d.headerAlign = ["template", "left", "center"].includes(s.headerAlign)
     ? s.headerAlign

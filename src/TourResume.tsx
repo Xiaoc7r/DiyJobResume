@@ -1,7 +1,8 @@
 import { memo, useMemo } from "react";
 import type { CSSProperties } from "react";
 import type { Resume } from "./flow";
-import { fonts, lineHtml, rowStyle } from "./render";
+import { lineHtml, rowStyle } from "./render";
+import { resumeFonts } from "./resumeFonts";
 import { headerLines, lineDesignResolver } from "./templateStyle";
 import { sourceContentStyle, sourceFrameStyle } from "./freeform";
 import { FreeLayers } from "./FreeLayers";
@@ -39,7 +40,7 @@ export const TourResume = memo(function TourResume({
           width: page?.width || 794,
           height: height || page?.height || 1165,
           padding: `${s.top}px ${s.right}px ${s.bottom}px ${s.left}px`,
-          fontFamily: fonts[s.font],
+          fontFamily: resumeFonts[s.font].stack,
           "--accent": s.accent,
           "--ink": s.color,
           "--body-align": s.justify ? "justify" : "start",

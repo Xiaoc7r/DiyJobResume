@@ -198,11 +198,6 @@ export function editableText(el: HTMLElement) {
       : Array.from(el.childNodes).map(domMarkdown).join("").replace(/\n$/, ""),
   );
 }
-export const fonts = {
-  sans: '"Noto Sans SC", sans-serif',
-  serif: '"Noto Serif SC", serif',
-  nunito: '"Nunito", "Noto Sans SC", sans-serif',
-};
 export function rowStyle(line: Line, s: Settings, continued = false) {
   const t = s.types[line.kind === "blank" ? "text" : line.kind];
   return {

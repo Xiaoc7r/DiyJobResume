@@ -1,5 +1,6 @@
 import { ColorControl } from "./ColorControl";
 import type { Settings } from "./flow";
+import { isResumeFont, resumeFontIds, resumeFonts } from "./resumeFonts";
 
 export function ToolbarColors({
   value,
@@ -39,23 +40,38 @@ export function ToolbarFont({
   value,
   label,
   onChange,
+}: Parameters<typeof ResumeFontSelect>[0]) {
+  return (
+    <label className="font-label">
+      <ResumeFontSelect value={value} label={label} onChange={onChange} />
+    </label>
+  );
+}
+
+export function ResumeFontSelect({
+  value,
+  label,
+  onChange,
 }: {
   value: Settings["font"];
   label: string;
   onChange: (font: Settings["font"]) => void;
 }) {
   return (
-    <label className="font-label">
-      <select
-        aria-label={label}
-        title={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value as Settings["font"])}
-      >
-        <option value="sans">思源黑体</option>
-        <option value="serif">思源宋体</option>
-        <option value="nunito">Nunito</option>
-      </select>
-    </label>
+    <select
+      aria-label={label}
+      title={label}
+      value={value}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (isResumeFont(next)) onChange(next);
+      }}
+    >
+      {resumeFontIds.map((id) => (
+        <option key={id} value={id}>
+          {resumeFonts[id].label}
+        </option>
+      ))}
+    </select>
   );
 }

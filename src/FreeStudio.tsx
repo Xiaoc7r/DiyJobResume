@@ -91,6 +91,7 @@ import { NumericInput, trackPointer } from "./interaction";
 import { exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
 import { PreviewZoom } from "./PreviewZoom";
+import { loadResumeFonts } from "./resumeFonts";
 import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
 import { cloneSceneObjects } from "./freeScene";
 import { SourceInspector } from "./SourceInspector";
@@ -1120,6 +1121,10 @@ export default function FreeStudio({
       );
       let url: string;
       if (flowBase) {
+        await loadResumeFonts(
+          sourceDoc.settings.font,
+          sourceDoc.templateStyle?.slots,
+        );
         const p = exportPage;
         const { sceneSvg } = await import("./freeScene");
         const layers = {
@@ -1201,6 +1206,10 @@ export default function FreeStudio({
       const sourceDoc = { ...docRef.current, freeform: data };
       const exportPages = cloneData(
         data.pages.map((p, i) => pageWithTemplateArt(sourceDoc, p, i)!),
+      );
+      await loadResumeFonts(
+        sourceDoc.settings.font,
+        sourceDoc.templateStyle?.slots,
       );
       await document.fonts.ready;
       const result: {
