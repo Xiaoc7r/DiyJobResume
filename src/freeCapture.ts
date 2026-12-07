@@ -27,8 +27,7 @@ export async function promoteAnchoredPictures(
   freeform: FreeDocument,
 ) {
   const candidates = doc.pictures.filter((p) => p.anchor);
-  if (!candidates.length)
-    return { freeform, pictures: doc.pictures, promoted: false };
+  if (!candidates.length) return { freeform, pictures: doc.pictures };
   const { FabricImage } = await import("fabric");
   const result = structuredClone(freeform),
     promoted = new Set<string>();
@@ -75,5 +74,5 @@ export async function promoteAnchoredPictures(
     if (image) result.pages[image.page].canvas.objects.push(image.object);
   const pictures = doc.pictures.filter((p) => !promoted.has(p.id));
   result.source = sourceFingerprint({ ...doc, pictures });
-  return { freeform: result, pictures, promoted: promoted.size > 0 };
+  return { freeform: result, pictures };
 }

@@ -484,6 +484,13 @@ export default function Studio() {
       boot.library.items.find((item) => item.id === boot.library.activeId)!.doc,
   );
   const freeApi = useRef<FreeStudioApi | null>(null);
+  const freeEntryLayout = useRef<{
+    id: string;
+    layout: Pick<
+      Resume,
+      "settings" | "template" | "templateStyle" | "pictures" | "freeform"
+    >;
+  } | null>(null);
   const [freeEntering, setFreeEntering] = useState(false);
   const ref = useRef(doc);
   ref.current = doc;
@@ -898,6 +905,20 @@ export default function Studio() {
     };
   }, [doc]);
 
+  // Keep the entry layout outside document history so undo cannot change the restore point.
+  const rememberFreeEntry = (id: string, doc: Resume) => {
+    const { settings, template, templateStyle, pictures, freeform } = doc;
+    freeEntryLayout.current = {
+      id,
+      layout: structuredClone({
+        settings,
+        template,
+        templateStyle,
+        pictures,
+        freeform,
+      }),
+    };
+  };
   // 换到某一份：撤销栈、预览、选中都按文档隔离，避免跨文档撤销
   const activate = (entry: DocEntry, items: DocEntry[]) => {
     try {
@@ -913,7 +934,10 @@ export default function Studio() {
       );
       return false;
     }
-    setMode(entry.doc.freeform && mode === "free" ? "free" : "simple");
+    const stayInFree = entry.doc.freeform && mode === "free";
+    if (stayInFree) rememberFreeEntry(entry.id, entry.doc);
+    else freeEntryLayout.current = null;
+    setMode(stayInFree ? "free" : "simple");
     docsRef.current = items;
     setDocs(items);
     activeIdRef.current = entry.id;
@@ -1758,47 +1782,23 @@ export default function Studio() {
     historyUpdate(next);
   };
   const restoreFreeLayout = () => {
-    const current = ref.current,
-      baseline = current.freeformBaseline;
-    if (!baseline) return;
-    const freeform = baseline.freeform
-      ? structuredClone(baseline.freeform)
-      : {
-          ...current.freeform!,
-          sourceDesign: {},
-          pages: Array.from({ length: Math.max(1, pages.length) }, () => ({
-            id: uid(),
-            width: PAGE.width,
-            height: PAGE.height,
-            background: "#ffffff",
-            canvas: { objects: [] },
-          })),
-        };
-    historyUpdate({ ...current, ...structuredClone(baseline), freeform });
+    const entry = freeEntryLayout.current;
+    if (entry?.id !== activeIdRef.current) return;
+    historyUpdate({ ...ref.current, ...structuredClone(entry.layout) });
   };
   const enterFree = async (rebuild = false) => {
     if (freeEntering) return;
     setAutoZoom(false);
     (document.activeElement as HTMLElement)?.blur();
     cancelPreview();
-    if (!ref.current.freeformBaseline) {
-      const current = ref.current;
-      const next = {
-        ...current,
-        freeformBaseline: {
-          settings: structuredClone(current.settings),
-          template: current.template,
-          pictures: structuredClone(current.pictures),
-          ...(current.freeform
-            ? { freeform: structuredClone(current.freeform) }
-            : {}),
-        },
-      };
-      ref.current = next;
-      setDoc(next);
-    }
-    if (ref.current.freeform?.base === "flow" && !rebuild) {
+    const open = (ready: Resume) => {
+      rememberFreeEntry(activeIdRef.current, ready);
+      ref.current = ready;
+      setDoc(ready);
       setMode("free");
+    };
+    if (ref.current.freeform?.base === "flow" && !rebuild) {
+      open(ref.current);
       return;
     }
     if (
@@ -1808,7 +1808,7 @@ export default function Studio() {
         "将按当前简历启用无损编辑，旧自由稿会完整保留为备份。取消可继续编辑旧稿。是否继续？",
       )
     ) {
-      setMode("free");
+      open(ref.current);
       return;
     }
     setFreeEntering(true);
@@ -1828,28 +1828,14 @@ export default function Studio() {
       const prepared = await promoteAnchoredPictures(root, sourceDoc, captured);
       if (activeIdRef.current !== sourceId || ref.current !== sourceDoc)
         throw new Error("简历内容已变化，请重新进入自由模式，最新编辑已保留。");
-      const next = {
-        ...ref.current,
-        ...(ref.current.freeform && !ref.current.freeformArchive
-          ? { freeformArchive: ref.current.freeform }
+      open({
+        ...sourceDoc,
+        ...(sourceDoc.freeform && !sourceDoc.freeformArchive
+          ? { freeformArchive: sourceDoc.freeform }
           : {}),
         freeform: prepared.freeform,
         pictures: prepared.pictures,
-        ...(prepared.promoted &&
-        sourceDoc.freeformBaseline &&
-        !sourceDoc.freeformBaseline.freeform
-          ? {
-              freeformBaseline: {
-                ...sourceDoc.freeformBaseline,
-                freeform: structuredClone(prepared.freeform),
-                pictures: structuredClone(prepared.pictures),
-              },
-            }
-          : {}),
-      };
-      ref.current = next;
-      setDoc(next);
-      setMode("free");
+      });
     } catch (e) {
       setNotice(
         e instanceof Error ? e.message : "自由模式未能打开，原简历已保留。",

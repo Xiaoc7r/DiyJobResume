@@ -2289,16 +2289,10 @@ export default function FreeStudio({
               网格
             </label>
             {toolbarAddon}
-            <ToolbarHelpButton
-              mode={helpMode}
-              id={helpId}
-              open={help}
-              onToggle={() => setHelp((v) => !v)}
-            />
             {onRestore && (
               <button
                 className="free-restore"
-                title="恢复首次进入自由模式前的排版，保留文字内容；可以撤销"
+                title="恢复本次进入自由模式时的排版，保留文字内容，可撤销"
                 onClick={() => {
                   commit();
                   onRestore();
@@ -2308,6 +2302,12 @@ export default function FreeStudio({
                 恢复原排版
               </button>
             )}
+            <ToolbarHelpButton
+              mode={helpMode}
+              id={helpId}
+              open={help}
+              onToggle={() => setHelp((v) => !v)}
+            />
           </div>
         </div>
         {help && (

@@ -142,6 +142,42 @@ test("zoom persists in both directions and resetting the layout preserves edits"
   expect(ratio).toBeCloseTo(794 / 1165, 2);
 });
 
+test("restoring free layout uses the latest entry and preserves edited text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await page.getByRole("button", { name: "使用折光模板", exact: true }).click();
+  await tab("自由模式").click();
+  const paper = page.locator(".free-source-paper .resume-paper").first();
+  await expect(paper).toHaveClass(/template-prism/);
+  const width = page.getByLabel("自由纸张宽度", { exact: true });
+  await width.fill("900");
+  await width.press("Tab");
+  await tab("简单编辑").click();
+  await page.getByRole("button", { name: "使用紫横模板", exact: true }).click();
+  await tab("自由模式").click();
+  await expect(paper).toHaveClass(/template-purplebar/);
+  await expect(width).toHaveValue("900");
+
+  const restore = page.getByRole("button", { name: "恢复原排版", exact: true });
+  await expect(
+    restore.locator("xpath=following-sibling::button[1]"),
+  ).toHaveAccessibleName("自由模式使用帮助");
+  await width.fill("950");
+  await width.press("Tab");
+  await page.locator(".free-source-paper .row-name").fill("保留这次编辑");
+  await restore.click();
+  await expect(paper).toHaveClass(/template-purplebar/);
+  await expect(paper).toHaveCSS("width", "900px");
+  await expect(page.locator(".free-source-paper .row-name")).toHaveText(
+    "保留这次编辑",
+  );
+  await page.getByRole("button", { name: "自由模式撤销", exact: true }).click();
+  await expect(paper).toHaveCSS("width", "950px");
+  await expect(paper).toHaveClass(/template-purplebar/);
+});
+
 test("default sample keeps the supplied extended paper, crest and six canvas elements", async ({
   page,
 }, testInfo) => {
