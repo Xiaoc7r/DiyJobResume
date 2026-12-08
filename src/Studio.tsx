@@ -1778,11 +1778,7 @@ export default function Studio() {
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
   };
-  const updateFreeform = (
-    data: FreeDocument,
-    _transient = false,
-    pictures?: Picture[],
-  ) => {
+  const updateFreeform = (data: FreeDocument, pictures?: Picture[]) => {
     if (activeIdRef.current !== activeId) return;
     const next = {
       ...ref.current,
@@ -2664,7 +2660,7 @@ export default function Studio() {
         <Suspense fallback={<FreeLoading mode="模板制造" />}>
           <TemplateMaker
             key={makerSession}
-            settings={doc.settings}
+            sourceLines={doc.lines}
             editing={editingTemplate}
             modeTabs={renderModeTabs()}
             apiRef={freeApi}

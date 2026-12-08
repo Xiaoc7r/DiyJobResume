@@ -1,10 +1,23 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { Save, Plus } from "lucide-react";
 import FreeStudio from "./FreeStudio";
 import type { FreeStudioApi } from "./FreeStudio";
-import { defaultSettings, parseMarkdown, paginate, readResume } from "./flow";
-import type { Resume, Piece, Settings } from "./flow";
+import {
+  PAGE,
+  defaultSettings,
+  parseMarkdown,
+  paginate,
+  readResume,
+} from "./flow";
+import type { Line, Resume, Piece, Settings } from "./flow";
 import {
   blankFreePage,
   sourceContentStyle,
@@ -13,10 +26,12 @@ import {
 import type { FreeDocument } from "./freeform";
 import { lineHtml, rowStyle } from "./render";
 import { resumeFonts, useResumeFont } from "./resumeFonts";
-import { measureRow } from "./paperLayout";
+import { rowMeasurements } from "./paperLayout";
 import { lineDesignResolver } from "./templateStyle";
 import type { TemplateStyle } from "./templateStyle";
-import { buildTemplateArt, useTemplateArt } from "./templateArt";
+import { buildTemplateArt } from "./templateArt";
+import { setSvgContent } from "./scenePreview";
+import type { WorkshopArt } from "./scenePreview";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import type { TemplateZone } from "./TemplateDecorations";
 import {
@@ -32,6 +47,42 @@ import "./template-maker.css";
 const sample =
   "# 示例姓名\n手机号码 | 邮箱地址 | 个人主页\n## 教育背景\n### 学校名称 | 专业与学位 | 2021.09 — 2025.06\n荣誉：国家奖学金、大学英语六级。\n## 工作经历\n### 公司名称 | 岗位名称 | 2024.07 — 至今\n负责业务模块开发与团队协作，完成需求分析、功能实现与上线交付。\n- 优化业务流程，解决实际使用中的问题。\n- 完善测试与监控，持续改进交付质量。\n## 项目经历\n### 项目名称 | 核心开发者 | 2024.01 — 2024.06\n- 负责核心功能设计、开发与验证。\n- 结合使用反馈，持续优化功能体验。\n## 专业技能\n- 熟悉相关开发工具与工作方法。\n- 具备良好的沟通与协作能力。";
 const defaultAreas = { header: 84, section: 30 };
+type Frames = Partial<Record<TemplateZone["role"], TemplateZone>>;
+type MakerSnapshot = {
+  doc: Resume;
+  areas: typeof defaultAreas;
+  frames?: Frames;
+};
+
+function previewLines(source: readonly Line[], sample: Line[]) {
+  const titles = source.filter((line) => line.kind === "section");
+  if (!titles.length) return sample;
+  const firstSection = sample.findIndex((line) => line.kind === "section");
+  const examples = new Map<string, Line[]>();
+  let body: Line[] = [];
+  for (const line of sample.slice(firstSection)) {
+    if (line.kind === "section") {
+      body = [];
+      examples.set(line.text, body);
+    } else body.push(line);
+  }
+  return [
+    ...sample.slice(0, firstSection),
+    ...titles.flatMap((title) => {
+      const exampleTitle = title.text === "实习经历" ? "工作经历" : title.text;
+      const example = examples.get(exampleTitle);
+      return [
+        title,
+        ...(example || [{ kind: "bullet", text: "示例内容" } as const]).map(
+          (line, index) => ({
+            ...line,
+            id: `maker-example-${title.id}-${index}`,
+          }),
+        ),
+      ];
+    }),
+  ];
+}
 function initialDraft(editing?: UserTemplate) {
   let stored:
     | {
@@ -39,7 +90,7 @@ function initialDraft(editing?: UserTemplate) {
         name: string;
         id: string;
         regions?: typeof defaultAreas;
-        frames?: { header?: TemplateZone; section?: TemplateZone };
+        frames?: Frames;
       }
     | undefined;
   if (!editing)
@@ -94,8 +145,7 @@ function initialDraft(editing?: UserTemplate) {
     pages: [
       {
         ...(doc.freeform?.pages[0] || blankFreePage()),
-        width: 794,
-        height: 1123,
+        ...PAGE,
         background: "#ffffff",
       },
     ],
@@ -108,14 +158,21 @@ function initialDraft(editing?: UserTemplate) {
           ? "header"
           : "section",
     }));
+  const savedFrames: Frames | undefined = editing
+    ? {
+        header: editing.headerFrame && {
+          ...editing.headerFrame,
+          role: "header",
+        },
+        section: { ...editing.sectionFrame, role: "section" },
+      }
+    : stored?.frames;
   return {
     doc,
     name: editing?.name || stored?.name || "我的模板",
     id: editing?.id || stored?.id || newTemplateId(),
     regions: editing?.regions || stored?.regions || defaultAreas,
-    frames: editing
-      ? { header: editing.headerFrame, section: editing.sectionFrame }
-      : stored?.frames,
+    frames: savedFrames,
   };
 }
 function initialDraftFresh() {
@@ -150,6 +207,7 @@ function initialDraftFresh() {
   };
 }
 export function TemplateMaker({
+  sourceLines,
   editing,
   modeTabs,
   apiRef,
@@ -169,7 +227,7 @@ export function TemplateMaker({
   onResizeLeft,
   onNudgeLeft,
 }: {
-  settings: Settings;
+  sourceLines: readonly Line[];
   editing?: UserTemplate;
   modeTabs: ReactNode;
   apiRef: RefObject<FreeStudioApi | null>;
@@ -197,26 +255,57 @@ export function TemplateMaker({
   const [pages, setPages] = useState<Piece[][]>([[]]),
     [saving, setSaving] = useState(false);
   const fontVersion = useResumeFont(doc.settings.font);
-  const [scope, setScope] = useState<"section" | "header">("section"),
-    [drawOffset, setDrawOffset] = useState(0);
+  const [scope, setScope] = useState<TemplateZone["role"]>("section");
+  const [visibleArt, setVisibleArt] = useState({
+    header: false,
+    section: false,
+    overflowing: false,
+  });
+  const artId = useId();
+  const headerArt = useRef<SVGGElement>(null),
+    sectionArt = useRef<SVGGElement>(null);
+  const reflectArt = (art: WorkshopArt, overflowing: boolean) => {
+    setSvgContent(headerArt.current, art.header);
+    setSvgContent(sectionArt.current, art.section);
+    const header = !!art.header;
+    const section = !!art.section;
+    setVisibleArt((old) =>
+      old.header === header &&
+      old.section === section &&
+      old.overflowing === overflowing
+        ? old
+        : { header, section, overflowing },
+    );
+  };
   const current = useRef({ doc, name, id, areas });
   current.current = { doc, name, id, areas };
   const saved = useRef(false),
+    savingNow = useRef(false),
     measureHost = useRef<HTMLDivElement>(null),
     frames = useRef(initial.frames);
-  const history = useRef<{
-    past: { doc: Resume; areas: typeof defaultAreas }[];
-    future: { doc: Resume; areas: typeof defaultAreas }[];
-  }>({
+  const [measurements] = useState(rowMeasurements);
+  const lines = useMemo(
+    () => previewLines(sourceLines, doc.lines),
+    [sourceLines, doc.lines],
+  );
+  const history = useRef<{ past: MakerSnapshot[]; future: MakerSnapshot[] }>({
     past: [],
     future: [],
   });
-  const gestureBase = useRef<Resume | null>(null);
-  const update = (next: Resume, transient = false) => {
+  const snapshot = (): MakerSnapshot => ({
+    doc: current.current.doc,
+    areas: current.current.areas,
+    frames: frames.current,
+  });
+  const checkpoint = () => {
+    const { past } = history.current;
+    past.push(snapshot());
+    if (past.length > 30) past.shift();
+    history.current.future = [];
+  };
+  const update = (next: Resume) => {
     if (saved.current || next === current.current.doc) return;
     if (
-      !transient &&
-      !gestureBase.current &&
       next.lines === current.current.doc.lines &&
       next.settings === current.current.doc.settings &&
       JSON.stringify(next.freeform, (key, value) =>
@@ -227,22 +316,8 @@ export function TemplateMaker({
         )
     )
       return;
-    if (transient) {
-      if (!gestureBase.current) gestureBase.current = current.current.doc;
-      current.current.doc = next;
-      saved.current = false;
-      setDoc(next);
-      return;
-    }
-    history.current.past.push({
-      doc: gestureBase.current || current.current.doc,
-      areas: current.current.areas,
-    });
-    gestureBase.current = null;
-    history.current.past = history.current.past.slice(-30);
-    history.current.future = [];
+    checkpoint();
     current.current.doc = next;
-    saved.current = false;
     setDoc(next);
   };
   const patch = (patch: Partial<Settings>) => {
@@ -255,8 +330,7 @@ export function TemplateMaker({
   const fontPicker = useFontPicker({
     scope: id,
     value: doc.settings.font,
-    getText: () =>
-      current.current.doc.lines.map((line) => line.text).join("\n"),
+    getText: () => lines.map((line) => line.text).join("\n"),
     onNotice,
     onChange: (font) => patch({ font }),
   });
@@ -283,21 +357,14 @@ export function TemplateMaker({
     }),
     [doc.settings],
   );
-  const mockStyle = useMemo<TemplateStyle>(
-    () => ({
-      version: 1,
-      id,
-      name,
-      drawings: doc.freeform!,
-      sectionFrame: { x: 42, y: 114, width: 710, height: areas.section },
-      regions: areas,
-      slots,
-    }),
-    [id, name, doc.freeform, areas, slots],
-  );
   const designFor = useMemo(
-    () => lineDesignResolver({ ...doc, templateStyle: mockStyle }),
-    [doc, mockStyle],
+    () =>
+      lineDesignResolver({
+        lines,
+        settings: doc.settings,
+        templateStyle: { regions: areas, slots },
+      }),
+    [lines, doc.settings, areas, slots],
   );
   const paperStyle = {
     fontFamily: resumeFonts.sans.stack,
@@ -309,27 +376,36 @@ export function TemplateMaker({
   useLayoutEffect(() => {
     const parent = measureHost.current;
     if (!parent) return;
-    const node = document.createElement("div");
-    parent.replaceChildren(node);
+    const node =
+      (parent.firstElementChild as HTMLDivElement | null) ||
+      parent.appendChild(document.createElement("div"));
+    measurements.prepare([doc.settings, designFor, fontVersion]);
     setPages(
-      paginate(doc.lines, 1063, (line, text, continued) =>
-        measureRow(
-          node,
-          doc.settings,
-          "blue",
-          false,
-          line,
-          text,
-          continued,
-          designFor(line),
-        ),
+      paginate(
+        lines,
+        PAGE.height - doc.settings.top - doc.settings.bottom,
+        (line, text, continued) =>
+          measurements.measure(
+            node,
+            doc.settings,
+            "blue",
+            false,
+            line,
+            text,
+            continued,
+            designFor(line),
+          ),
       ),
     );
-  }, [doc.lines, doc.settings, areas, fontVersion]);
-  const zones = useMemo(
-    () => templateZones(pages[0] || [], doc.settings, 794, designFor),
+  }, [doc.settings, lines, designFor, fontVersion, measurements]);
+  const pageZones = useMemo(
+    () =>
+      pages.map((pieces) =>
+        templateZones(pieces, doc.settings, PAGE.width, designFor),
+      ),
     [pages, doc.settings, designFor],
   );
+  const zones = pageZones[0];
   const header = zones.find((z) => z.role === "header"),
     section = zones.find((z) => z.role === "section");
   useLayoutEffect(() => {
@@ -337,7 +413,9 @@ export function TemplateMaker({
     const previous = frames.current;
     frames.current = { header, section };
     if (!previous) return;
-    const objects = doc.freeform!.pages[0].canvas.objects;
+    const freeform = current.current.doc.freeform!;
+    const page = freeform.pages[0];
+    const objects = page.canvas.objects;
     let changed = false;
     const moved = objects.map((o) => {
       const role = o.templateRole === "header" ? "header" : "section",
@@ -364,21 +442,25 @@ export function TemplateMaker({
       };
     });
     if (changed) {
-      const freeform = structuredClone(doc.freeform!);
-      freeform.pages[0].canvas.objects = moved;
-      current.current.doc = { ...current.current.doc, freeform };
+      current.current.doc = {
+        ...current.current.doc,
+        freeform: {
+          ...freeform,
+          pages: [{ ...page, canvas: { ...page.canvas, objects: moved } }],
+        },
+      };
       setDoc(current.current.doc);
     }
-  }, [header?.x, header?.y, section?.x, section?.y]);
-  const style = useMemo<TemplateStyle>(
-    () => ({
-      ...mockStyle,
-      sectionFrame: section || mockStyle.sectionFrame,
-      headerFrame: header,
-    }),
-    [mockStyle, section, header],
-  );
-  const art = useTemplateArt(style);
+  }, [
+    header?.x,
+    header?.y,
+    header?.width,
+    header?.height,
+    section?.x,
+    section?.y,
+    section?.width,
+    section?.height,
+  ]);
   const persist = () => {
     if (saved.current) return;
     try {
@@ -404,7 +486,8 @@ export function TemplateMaker({
       to = back ? history.current.future : history.current.past,
       next = from.pop();
     if (next) {
-      to.push({ doc: current.current.doc, areas: current.current.areas });
+      to.push(snapshot());
+      frames.current = next.frames;
       current.current.doc = next.doc;
       current.current.areas = next.areas;
       setAreas(next.areas);
@@ -412,18 +495,27 @@ export function TemplateMaker({
     }
   };
   const save = async () => {
-    if (saving) return;
+    if (savingNow.current) return;
+    savingNow.current = true;
     setSaving(true);
     try {
       apiRef.current?.flush();
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const currentFrame = frames.current;
+      if (!currentFrame?.header || !currentFrame.section)
+        throw new Error("画布还未准备好，请稍后再保存。");
+      const draft = current.current.doc;
       const value: UserTemplate = {
-        ...style,
+        version: 1,
         id: current.current.id,
         name: current.current.name.trim() || "我的模板",
-        drawings: structuredClone(current.current.doc.freeform!),
-        settings: structuredClone(current.current.doc.settings),
-        draft: structuredClone(current.current.doc),
+        regions: current.current.areas,
+        headerFrame: currentFrame.header,
+        sectionFrame: currentFrame.section,
+        slots,
+        drawings: draft.freeform!,
+        settings: draft.settings,
+        draft,
         updatedAt: Date.now(),
       };
       await buildTemplateArt(value);
@@ -438,27 +530,10 @@ export function TemplateMaker({
           : (err as Error).message,
       );
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   };
-  const overflow = doc.freeform!.pages[0].canvas.objects.some((o) => {
-    if (o.visible === false) return false;
-    const area = o.templateRole === "header" ? header : section;
-    if (!area) return false;
-    const b = o.templateBounds as
-      | { left: number; top: number; width: number; height: number }
-      | undefined;
-    const x = b?.left ?? Number(o.left || 0),
-      y = b?.top ?? Number(o.top || 0),
-      w = b?.width ?? Number(o.width || 0) * Number(o.scaleX || 1),
-      h = b?.height ?? Number(o.height || 0) * Number(o.scaleY || 1);
-    return (
-      x < area.x - 1 ||
-      y < area.y - 1 ||
-      x + w > area.x + area.width + 1 ||
-      y + h > area.y + area.height + 1
-    );
-  });
   const controls = (
     <section className="maker-save-controls">
       <div className="maker-save-line">
@@ -480,6 +555,21 @@ export function TemplateMaker({
           {saving ? "保存中…" : "保存模板"}
         </button>
       </div>
+      <fieldset className="maker-scope">
+        <legend>绘制区域</legend>
+        <div>
+          {(["section", "header"] as const).map((role) => (
+            <button
+              key={role}
+              type="button"
+              aria-pressed={scope === role}
+              onClick={() => setScope(role)}
+            >
+              {role === "header" ? "个人信息" : "板块标题"}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <div className="maker-area-controls">
         {(
           [
@@ -497,12 +587,10 @@ export function TemplateMaker({
               onChange={(n) => {
                 apiRef.current?.flush();
                 saved.current = false;
-                history.current.past.push({
-                  doc: current.current.doc,
-                  areas: current.current.areas,
-                });
-                history.current.future = [];
-                setAreas((old) => ({ ...old, [key]: n }));
+                if (current.current.areas[key] === n) return;
+                checkpoint();
+                current.current.areas = { ...current.current.areas, [key]: n };
+                setAreas(current.current.areas);
               }}
             />
           </label>
@@ -532,7 +620,7 @@ export function TemplateMaker({
           </label>
         ))}
       </div>
-      {overflow && (
+      {visibleArt.overflowing && (
         <small className="maker-overflow-note" role="status">
           有元素超出设计区，仍可保存
         </small>
@@ -543,10 +631,19 @@ export function TemplateMaker({
           apiRef.current?.flush();
           const next = initialDraftFresh();
           frames.current = undefined;
+          history.current = { past: [], future: [] };
+          saved.current = false;
+          current.current = {
+            doc: next.doc,
+            name: next.name,
+            id: next.id,
+            areas: next.regions,
+          };
           setId(next.id);
           setName(next.name);
+          setScope("section");
           setAreas(next.regions);
-          update(next.doc);
+          setDoc(next.doc);
         }}
       >
         <Plus size={14} />
@@ -568,85 +665,114 @@ export function TemplateMaker({
       </div>
     </>
   );
-  const renderPaper = (page: number, scale = 1) => (
-    <article
-      className="resume-paper template-blue has-template-art has-region-template maker-paper"
-      inert
-      data-page={page}
-      style={{
-        ...paperStyle,
-        width: 794,
-        height: 1123,
-        transform: scale === 1 ? undefined : `scale(${scale})`,
-        padding: `${doc.settings.top}px ${doc.settings.right}px ${doc.settings.bottom}px ${doc.settings.left}px`,
-      }}
-    >
-      <TemplateDecorations template={style} zones={zones} art={art} editing />
-      {(pages[0] || []).map((piece) => (
-        <div
-          className="paper-row"
-          key={piece.line.id + piece.start}
-          style={sourceFrameStyle(designFor(piece.line))}
-        >
-          <div
-            className={`flow-row row-${piece.line.kind} ${piece.line.kind === "name" || piece.line.text.startsWith("手机") ? "row-header" : ""}`}
-            style={{
-              ...rowStyle(piece.line, doc.settings, piece.continued),
-              ...sourceContentStyle(designFor(piece.line)),
-            }}
-            dangerouslySetInnerHTML={{
-              __html: lineHtml(
-                piece.line,
-                piece.line.text.slice(piece.start, piece.end),
-              ),
-            }}
-          />
-        </div>
-      ))}
-      <svg className="maker-zone-guides" width="794" height="1123" aria-hidden>
-        <defs>
-          <mask id="maker-zone-mask">
-            <rect width="794" height="1123" fill="white" />
-            {zones.map((zone, i) => (
-              <rect
-                key={i}
-                x={zone.x}
-                y={zone.y}
-                width={zone.width}
-                height={zone.height}
-                fill="black"
-              />
-            ))}
-          </mask>
-        </defs>
-        <rect
-          width="794"
-          height="1123"
-          fill="#000000"
-          opacity=".26"
-          mask="url(#maker-zone-mask)"
+  const renderPaper = (page: number, scale = 1) => {
+    const paperZones = pageZones[page];
+    const mask = `${artId}-mask-${page}`;
+    return (
+      <article
+        className="resume-paper template-blue has-template-art has-region-template maker-paper"
+        inert
+        data-page={page}
+        style={{
+          ...paperStyle,
+          ...PAGE,
+          transform: scale === 1 ? undefined : `scale(${scale})`,
+          padding: `${doc.settings.top}px ${doc.settings.right}px ${doc.settings.bottom}px ${doc.settings.left}px`,
+        }}
+      >
+        <TemplateDecorations
+          zones={paperZones}
+          preview={{
+            id: artId,
+            frames: { header, section },
+            visible: visibleArt,
+          }}
+          editing={page === 0}
         />
-        {zones.map((zone, i) => (
-          <rect
-            key={i}
-            className="maker-zone-outline"
-            x={zone.x}
-            y={zone.y}
-            width={zone.width}
-            height={zone.height}
-          />
+        {pages[page].map((piece) => (
+          <div
+            className="paper-row"
+            key={piece.line.id + piece.start}
+            style={sourceFrameStyle(designFor(piece.line))}
+          >
+            <div
+              className={`flow-row row-${piece.line.kind} ${piece.line.kind === "name" || piece.line.text.startsWith("手机") ? "row-header" : ""}`}
+              style={{
+                ...rowStyle(piece.line, doc.settings, piece.continued),
+                ...sourceContentStyle(designFor(piece.line)),
+              }}
+              dangerouslySetInnerHTML={{
+                __html: lineHtml(
+                  piece.line,
+                  piece.line.text.slice(piece.start, piece.end),
+                ),
+              }}
+            />
+          </div>
         ))}
-      </svg>
-    </article>
-  );
-  const placement = scope === "header" ? header : section;
+        <svg
+          className="maker-zone-guides"
+          width={PAGE.width}
+          height={PAGE.height}
+          aria-hidden
+        >
+          <defs>
+            <mask id={mask}>
+              <rect width={PAGE.width} height={PAGE.height} fill="white" />
+              {paperZones.map((zone, i) => (
+                <rect
+                  key={i}
+                  x={zone.x}
+                  y={zone.y}
+                  width={zone.width}
+                  height={zone.height}
+                  fill="black"
+                />
+              ))}
+            </mask>
+          </defs>
+          <rect
+            width={PAGE.width}
+            height={PAGE.height}
+            fill="#000000"
+            opacity=".26"
+            mask={`url(#${mask})`}
+          />
+          {paperZones.map((zone, i) => (
+            <rect
+              key={i}
+              className="maker-zone-outline"
+              data-scope={
+                page === 0 &&
+                zone.role === scope &&
+                (zone === header || zone === section)
+                  ? "active"
+                  : undefined
+              }
+              x={zone.x}
+              y={zone.y}
+              width={zone.width}
+              height={zone.height}
+            />
+          ))}
+        </svg>
+      </article>
+    );
+  };
   return (
     <div className="template-maker region-workshop">
+      <svg className="maker-art-source" width="0" height="0" aria-hidden="true">
+        <defs>
+          <g ref={headerArt} id={`${artId}-header`} />
+          <g ref={sectionArt} id={`${artId}-section`} />
+        </defs>
+      </svg>
       <FreeStudio
+        key={id}
         doc={doc}
         apiRef={apiRef}
-        onChange={(freeform: FreeDocument, transient?: boolean) =>
-          update({ ...current.current.doc, freeform }, transient)
+        onChange={(freeform: FreeDocument) =>
+          update({ ...current.current.doc, freeform })
         }
         onMode={() => {}}
         onNotice={onNotice}
@@ -656,25 +782,27 @@ export function TemplateMaker({
         toolbarAddon={toolbar}
         renderPaper={renderPaper}
         sourcePageCount={1}
-        insertion={{
-          ...(placement || { x: 42, y: 114, width: 710, height: 30 }),
-          role: scope,
-          drawOffsetY: drawOffset,
-        }}
-        onWorkshopPoint={(x, y) => {
-          const hit = zones.find(
-            (zone) =>
-              x >= zone.x &&
-              x <= zone.x + zone.width &&
-              y >= zone.y &&
-              y <= zone.y + zone.height,
-          );
-          if (hit) {
-            setScope(hit.role);
-            setDrawOffset(
-              hit.role === "section" ? hit.y - (section?.y || hit.y) : 0,
+        workshopPreview={{
+          scope,
+          frames: { header, section },
+          pageCount: pages.length,
+          onArt: reflectArt,
+          onPoint: (x, y) => {
+            const hit = zones.find(
+              (zone) =>
+                x >= zone.x &&
+                x <= zone.x + zone.width &&
+                y >= zone.y &&
+                y <= zone.y + zone.height,
             );
-          }
+            if (!hit) return;
+            setScope(hit.role);
+            return {
+              role: hit.role,
+              offsetY:
+                hit.role === "section" ? hit.y - (section?.y ?? hit.y) : 0,
+            };
+          },
         }}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
@@ -700,7 +828,7 @@ export function TemplateMaker({
         aria-hidden
         style={{
           ...paperStyle,
-          width: 794 - doc.settings.left - doc.settings.right,
+          width: PAGE.width - doc.settings.left - doc.settings.right,
         }}
       />
     </div>

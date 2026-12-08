@@ -43,20 +43,34 @@ export function templateZones(
     }
     y += piece.height;
   }
+  if (headerStart !== undefined && y > headerStart)
+    zones.push({
+      role: "header",
+      x: settings.left,
+      y: headerStart,
+      width: width - settings.left - settings.right,
+      height: y - headerStart,
+    });
   return zones;
 }
 export function TemplateDecorations({
   template,
   zones,
   art,
+  preview,
   editing = false,
 }: {
   template?: TemplateStyle;
   zones: TemplateZone[];
-  art: { sectionSvg: string; headerSvg: string };
+  art?: { sectionSvg: string; headerSvg: string };
+  preview?: {
+    id: string;
+    frames: Partial<Record<TemplateZone["role"], TemplateZone>>;
+    visible: Record<TemplateZone["role"], boolean>;
+  };
   editing?: boolean;
 }) {
-  if (!template?.regions) return null;
+  if (!template?.regions && !preview) return null;
   let firstSection = true;
   return (
     <>
@@ -64,8 +78,11 @@ export function TemplateDecorations({
         const skip = editing && (zone.role === "header" || firstSection);
         if (zone.role === "section") firstSection = false;
         if (skip) return null;
-        const svg = zone.role === "section" ? art.sectionSvg : art.headerSvg;
-        return svg ? (
+        const svg = zone.role === "section" ? art?.sectionSvg : art?.headerSvg;
+        const frame = preview?.visible[zone.role]
+          ? preview.frames[zone.role]
+          : undefined;
+        return svg || frame ? (
           <div
             key={i}
             aria-hidden
@@ -78,8 +95,19 @@ export function TemplateDecorations({
                 height: zone.height,
               } as CSSProperties
             }
-            dangerouslySetInnerHTML={{ __html: svg }}
-          />
+            dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
+          >
+            {frame && (
+              <svg
+                width="100%"
+                height="100%"
+                viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
+                preserveAspectRatio="none"
+              >
+                <use href={`#${preview?.id}-${zone.role}`} />
+              </svg>
+            )}
+          </div>
         ) : null;
       })}
     </>

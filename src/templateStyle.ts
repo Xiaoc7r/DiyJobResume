@@ -37,7 +37,11 @@ export function lineDesign(doc: Resume, line: Line) {
     ...doc.freeform?.sourceDesign?.[line.id],
   };
 }
-export function lineDesignResolver(doc: Resume) {
+export function lineDesignResolver(
+  doc: Pick<Resume, "lines" | "settings" | "freeform"> & {
+    templateStyle?: Pick<TemplateStyle, "regions" | "slots">;
+  },
+) {
   const headers = new Set(headerLines(doc.lines).map((line) => line.id));
   const designs = new Map<string, SourceDesign>();
   for (const line of doc.lines) {

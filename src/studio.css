@@ -2102,13 +2102,14 @@ a {
   color: #94654e;
 }
 .css-backdrop {
-  padding: 16px;
+  justify-content: flex-start;
+  padding: min(80px, 12dvh) 16px 16px;
 }
 .css-panel {
-  width: min(510px, 100%);
+  width: min(440px, 100%);
   margin: 0;
-  padding: 22px;
-  border-radius: 18px;
+  align-self: flex-start;
+  background: #fffefaf5;
 }
 .css-panel .modal-heading {
   align-items: center;
@@ -3316,12 +3317,6 @@ a {
 .image-upload-dialog.is-icon footer {
   flex-wrap: wrap;
   row-gap: 12px;
-}
-.image-upload-dialog.is-icon footer > a {
-  order: 1;
-}
-.image-upload-dialog.is-icon footer > div {
-  justify-content: flex-start;
 }
 .crest-library-link:hover {
   text-decoration: underline;

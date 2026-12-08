@@ -121,3 +121,28 @@ test("compact shared zoom, direct theme colors, and staged crest replacement", a
   await page.screenshot({ path: "../toolbar-crest-mobile.png" });
   expect(errors).toEqual([]);
 });
+test("CSS stays to the left and the icon upload link comes before the actions", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "自定义 CSS", exact: true }).click();
+  const css = page.getByRole("dialog", { name: "自定义 CSS", exact: true });
+  const position = await css.boundingBox();
+  expect(position?.x).toBeLessThan(40);
+  expect(position?.width).toBeLessThanOrEqual(440);
+  await css.getByRole("button", { name: "关闭 CSS 编辑" }).click();
+  await page.getByRole("tab", { name: "自由模式", exact: true }).click();
+  await page.getByRole("button", { name: "上传图标", exact: true }).click();
+  const icon = page.getByRole("dialog", { name: "上传图标", exact: true });
+  const link = await icon
+    .getByRole("link", { name: "查找神秘小图标" })
+    .boundingBox();
+  const cancel = await icon
+    .getByRole("button", { name: "取消", exact: true })
+    .boundingBox();
+  const confirm = await icon
+    .getByRole("button", { name: "确认添加", exact: true })
+    .boundingBox();
+  expect(link!.x + link!.width).toBeLessThan(cancel!.x);
+  expect(cancel!.x + cancel!.width).toBeLessThan(confirm!.x);
+});

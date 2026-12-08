@@ -3,9 +3,13 @@ import type { FabricObject } from "fabric";
 import type { FreePage } from "./freeform";
 import type { LayerSvg } from "./FreeLayers";
 import { prepareImageSvg } from "./canvasSvg";
+import type { TemplateZone } from "./TemplateDecorations";
 
-const markup = new WeakMap<HTMLElement, string>();
-export function setSvgContent(node: HTMLElement | null, svg: string) {
+export type WorkshopArt = Record<TemplateZone["role"], string>;
+type SceneLayers = LayerSvg & { workshop?: WorkshopArt };
+
+const markup = new WeakMap<Element, string>();
+export function setSvgContent(node: Element | null, svg: string) {
   if (!node || markup.get(node) === svg) return;
   node.innerHTML = svg;
   markup.set(node, svg);
@@ -15,20 +19,28 @@ export function setSvgContent(node: HTMLElement | null, svg: string) {
 export function sceneLayers(
   objects: FabricObject[],
   page: Pick<FreePage, "width" | "height">,
-): LayerSvg {
-  const layers: LayerSvg = { background: "", foreground: "" };
+  workshop = false,
+): SceneLayers {
+  const layers: SceneLayers = { background: "", foreground: "" };
+  if (workshop) layers.workshop = { header: "", section: "" };
   for (const object of objects) {
     if (!object.visible) continue;
-    const plane =
-      (object as FabricObject & { plane?: string }).plane === "background"
-        ? "background"
-        : "foreground";
+    const tagged = object as FabricObject & {
+      plane?: string;
+      templateRole?: string;
+    };
+    const plane = tagged.plane === "background" ? "background" : "foreground";
     prepareImageSvg(object);
-    const svg = object.toSVG();
-    layers[plane] +=
+    const markup = object.toSVG();
+    const svg =
       object.group instanceof ActiveSelection
-        ? `<g transform="matrix(${object.group.calcTransformMatrix().join(" ")})">${svg}</g>`
-        : svg;
+        ? `<g transform="matrix(${object.group.calcTransformMatrix().join(" ")})">${markup}</g>`
+        : markup;
+    layers[plane] += svg;
+    if (layers.workshop)
+      layers.workshop[
+        tagged.templateRole === "header" ? "header" : "section"
+      ] += svg;
   }
   for (const plane of ["background", "foreground"] as const)
     layers[plane] =
@@ -41,19 +53,24 @@ export class SceneLayerCache {
   private dirty = true;
   private width = 0;
   private height = 0;
-  private layers: LayerSvg = { background: "", foreground: "" };
+  private layers: SceneLayers = { background: "", foreground: "" };
 
   invalidate = () => {
     this.dirty = true;
   };
 
-  read(objects: FabricObject[], page: Pick<FreePage, "width" | "height">) {
+  read(
+    objects: FabricObject[],
+    page: Pick<FreePage, "width" | "height">,
+    workshop = false,
+  ) {
     if (
       this.dirty ||
+      workshop !== !!this.layers.workshop ||
       page.width !== this.width ||
       page.height !== this.height
     ) {
-      this.layers = sceneLayers(objects, page);
+      this.layers = sceneLayers(objects, page, workshop);
       this.width = page.width;
       this.height = page.height;
       this.dirty = false;

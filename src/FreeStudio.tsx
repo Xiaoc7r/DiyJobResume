@@ -104,6 +104,8 @@ import type { FreeDocument, FreePage } from "./freeform";
 import type { Resume } from "./flow";
 import "./free-studio.css";
 import { DetailRenderer, SceneLayerCache, setSvgContent } from "./scenePreview";
+import type { WorkshopArt } from "./scenePreview";
+import type { TemplateZone } from "./TemplateDecorations";
 import {
   CanvasBindings,
   setPictureClip,
@@ -132,11 +134,7 @@ export interface FreeStudioApi {
 interface Props {
   doc: Resume;
   apiRef: RefObject<FreeStudioApi | null>;
-  onChange: (
-    data: FreeDocument,
-    transient?: boolean,
-    pictures?: Picture[],
-  ) => void;
+  onChange: (data: FreeDocument, pictures?: Picture[]) => void;
   onMode: (mode: "simple" | "md") => void;
   onNotice?: (message: string) => void;
   onRebuild?: () => void;
@@ -144,14 +142,15 @@ interface Props {
   propertiesAddon?: ReactNode;
   workshop?: boolean;
   toolbarAddon?: ReactNode;
-  onWorkshopPoint?: (x: number, y: number) => void;
-  insertion?: {
-    role: "section" | "header" | "page";
-    drawOffsetY?: number;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
+  workshopPreview?: {
+    scope: TemplateZone["role"];
+    frames: Partial<Record<TemplateZone["role"], TemplateZone>>;
+    onPoint: (
+      x: number,
+      y: number,
+    ) => { role: TemplateZone["role"]; offsetY: number } | undefined;
+    onArt: (art: WorkshopArt, overflowing: boolean) => void;
+    pageCount: number;
   };
   leftOpen?: boolean;
   rightOpen?: boolean;
@@ -257,8 +256,7 @@ export default function FreeStudio({
   workshop = false,
   onNotice,
   toolbarAddon,
-  onWorkshopPoint,
-  insertion,
+  workshopPreview,
   leftOpen = true,
   rightOpen = true,
   onCloseLeft,
@@ -315,8 +313,6 @@ export default function FreeStudio({
       top: number;
     } | null>(null);
   const emitted = useRef(doc.freeform);
-  // A late React commit of our own live preview must never reload the active canvas.
-  const workshopPreviews = useRef(new WeakSet<FreeDocument>());
   const loadAbort = useRef<AbortController | null>(null);
   const layerCache = useRef(new SceneLayerCache());
   const copyRequest = useRef(0);
@@ -330,18 +326,15 @@ export default function FreeStudio({
       loadAbort.current === controller &&
       !controller?.signal.aborted;
   };
-  const publish = (data: FreeDocument, transient = false) => {
+  const publish = (data: FreeDocument) => {
     const next = cloneData(data);
-    if (transient) workshopPreviews.current.add(next);
     emitted.current = next;
     emittedPictures.current = pendingPictures.current;
-    onChangeRef.current(next, transient, pendingPictures.current);
+    onChangeRef.current(next, pendingPictures.current);
   };
   const [brushWidth, setBrushWidth] = useState(2);
-  const insertionRef = useRef(insertion);
-  insertionRef.current = insertion;
-  const workshopPoint = useRef(onWorkshopPoint);
-  workshopPoint.current = onWorkshopPoint;
+  const workshopRef = useRef(workshopPreview);
+  workshopRef.current = workshopPreview;
   const frontLayer = useRef<HTMLDivElement>(null);
   const backLayer = useRef<HTMLDivElement>(null);
   const detailPreview = useRef<HTMLDivElement>(null);
@@ -416,7 +409,10 @@ export default function FreeStudio({
   toolRef.current = tool;
 
   const detailRenderer = useRef<DetailRenderer | null>(null);
-  const renderedLayers = useRef({ background: "", foreground: "" });
+  const renderedLayers = useRef<ReturnType<SceneLayerCache["read"]>>({
+    background: "",
+    foreground: "",
+  });
   updateDetailPreview.current = () => {
     const c = scene.current,
       viewport = detailPreview.current;
@@ -629,7 +625,12 @@ export default function FreeStudio({
     }
     setMobilePanel("properties");
   };
-  const add = (items: Item[], label: string, group = false) => {
+  const add = (
+    items: Item[],
+    label: string,
+    group = false,
+    keepPlacement = false,
+  ) => {
     withScene((c) => {
       c.discardActiveObject();
       const objects: Item[] = group
@@ -642,8 +643,10 @@ export default function FreeStudio({
           ]
         : items;
       objects.forEach((o) => {
-        const placement = insertionRef.current;
-        if (placement && placement.role !== "page") {
+        const setup = workshopRef.current;
+        const placement =
+          !keepPlacement && setup ? setup.frames[setup.scope] : undefined;
+        if (placement) {
           const box = o.getBoundingRect(),
             factor = Math.min(
               1,
@@ -814,12 +817,22 @@ export default function FreeStudio({
         hasControls: true,
       }),
     );
-    add(objects, "副本");
+    add(objects, "副本", false, true);
   };
+  const workshopRole = (object: FabricObject) =>
+    (object as Item & { templateRole?: string }).templateRole === "header"
+      ? "header"
+      : "section";
+  const canGroup = (objects: FabricObject[]) =>
+    objects.length > 1 &&
+    (!workshop ||
+      objects.every(
+        (object) => workshopRole(object) === workshopRole(objects[0]),
+      ));
   const groupSelection = () =>
     withScene((c) => {
       const objects = c.getActiveObjects();
-      if (objects.length < 2) return;
+      if (!canGroup(objects)) return;
       c.discardActiveObject();
       c.remove(...objects);
       const g = new Group(objects, {
@@ -827,7 +840,11 @@ export default function FreeStudio({
         subTargetCheck: true,
         interactive: true,
       });
-      g.set({ id: crypto.randomUUID(), label: "组合" } as object);
+      g.set({
+        id: crypto.randomUUID(),
+        label: "组合",
+        ...(workshop ? { templateRole: workshopRole(objects[0]) } : {}),
+      } as object);
       c.add(g);
       c.setActiveObject(g);
     });
@@ -838,7 +855,13 @@ export default function FreeStudio({
       c.discardActiveObject();
       const children = o.removeAll();
       c.remove(o);
-      children.forEach((v) => v.set({ ...base, id: crypto.randomUUID() }));
+      children.forEach((v) =>
+        v.set({
+          ...base,
+          id: crypto.randomUUID(),
+          ...(workshop ? { templateRole: workshopRole(o) } : {}),
+        }),
+      );
       c.add(...children);
       c.setActiveObject(new ActiveSelection(children, { ...base, canvas: c }));
     });
@@ -1256,13 +1279,10 @@ export default function FreeStudio({
     });
     scene.current = c;
     const invalidate = () => layerCache.current.invalidate();
-    let liveFrame = 0;
-    const stopLivePreview = () => {
-      cancelAnimationFrame(liveFrame);
-      liveFrame = 0;
-    };
+    let strokePlacement: ReturnType<
+      NonNullable<Props["workshopPreview"]>["onPoint"]
+    >;
     const modified = () => {
-      stopLivePreview();
       invalidate();
       commitRef.current();
     };
@@ -1300,7 +1320,24 @@ export default function FreeStudio({
       });
       if (flowBase || detailPreview.current) {
         const p = model.current.pages[activePage.current];
-        renderedLayers.current = layerCache.current.read(c.getObjects(), p);
+        const previous = renderedLayers.current;
+        const layers = layerCache.current.read(c.getObjects(), p, workshop);
+        renderedLayers.current = layers;
+        const setup = workshopRef.current;
+        if (setup && layers.workshop && layers !== previous) {
+          const overflowing = c.getObjects().some((object) => {
+            const region = setup.frames[workshopRole(object)];
+            if (!object.visible || !region) return false;
+            const { left, top, width, height } = object.getBoundingRect();
+            return (
+              left < region.x - 1 ||
+              top < region.y - 1 ||
+              left + width > region.x + region.width + 1 ||
+              top + height > region.y + region.height + 1
+            );
+          });
+          setup.onArt(layers.workshop, overflowing);
+        }
       }
       // Read detail viewport geometry before writing any SVG layer DOM.
       updateDetailPreview.current();
@@ -1380,33 +1417,29 @@ export default function FreeStudio({
     c.freeDrawingBrush.color = doc.settings.accent;
     c.freeDrawingBrush.width = 2;
     c.on("path:created", ({ path }) => {
-      if (insertionRef.current)
+      if (workshop) {
         path.set({
-          templateRole: insertionRef.current.role,
-          top: path.top - (insertionRef.current.drawOffsetY || 0),
+          templateRole:
+            strokePlacement?.role || workshopRef.current?.scope || "section",
+          top: path.top - (strokePlacement?.offsetY || 0),
         });
+        strokePlacement = undefined;
+        path.setCoords();
+      }
       path.set({ ...base, id: crypto.randomUUID(), label: "手绘线条" });
       modified();
     });
-    const live = () => {
-      if (!workshop || liveFrame) return;
-      liveFrame = requestAnimationFrame(() => {
-        liveFrame = 0;
-        if (alive.current && !loading.current) publish(snapshot(), true);
-      });
-    };
-    c.on("object:moving", live);
-    c.on("object:scaling", live);
-    c.on("object:rotating", live);
     if (workshop) {
       c.on("before:transform", ({ e }) => {
         if (e instanceof PointerEvent && e.isPrimary)
           c.upperCanvasEl.setPointerCapture(e.pointerId);
       });
       c.on("mouse:down", ({ e, target }) => {
-        if (target || toolRef.current === "hand") return;
+        const tool = toolRef.current;
+        if (tool === "hand" || (target && tool !== "draw")) return;
         const { x, y } = c.getScenePoint(e);
-        workshopPoint.current?.(x, y);
+        const hit = workshopRef.current?.onPoint(x, y);
+        if (tool === "draw") strokePlacement = hit;
       });
     }
     c.on("object:moving", ({ target }) => {
@@ -1454,7 +1487,6 @@ export default function FreeStudio({
       }
     });
     c.on("mouse:up", () => {
-      stopLivePreview();
       host.current
         ?.querySelectorAll<HTMLElement>(".free-guide")
         .forEach((el) => {
@@ -1469,7 +1501,6 @@ export default function FreeStudio({
       clipboard.current.forEach((object) => object.dispose());
       clipboard.current = [];
       bindings.current.cancel();
-      stopLivePreview();
       clearTimeout(timer.current);
       apiRef.current = null;
       if (scene.current === c) scene.current = null;
@@ -1480,7 +1511,6 @@ export default function FreeStudio({
     if (
       !flowBase ||
       !doc.freeform ||
-      workshopPreviews.current.has(doc.freeform) ||
       (emitted.current === doc.freeform &&
         emittedPictures.current === doc.pictures)
     )
@@ -1491,6 +1521,22 @@ export default function FreeStudio({
     model.current = cloneData(doc.freeform);
     void loadPage(Math.min(activePage.current, model.current.pages.length - 1));
   }, [doc.freeform, doc.pictures]);
+  const headerZone = workshopPreview?.frames.header;
+  const sectionZone = workshopPreview?.frames.section;
+  useEffect(() => {
+    if (!workshop) return;
+    layerCache.current.invalidate();
+    scene.current?.requestRenderAll();
+  }, [
+    headerZone?.x,
+    headerZone?.y,
+    headerZone?.width,
+    headerZone?.height,
+    sectionZone?.x,
+    sectionZone?.y,
+    sectionZone?.width,
+    sectionZone?.height,
+  ]);
   useEffect(() => {
     if (!flowBase || workshop || !scene.current || loading.current) return;
     const frame = requestAnimationFrame(() => {
@@ -2242,7 +2288,7 @@ export default function FreeStudio({
             </Tool>
             <Tool
               name="组合 Ctrl+G"
-              disabled={selection.length < 2 || busy}
+              disabled={!canGroup(selection) || busy}
               onClick={groupSelection}
             >
               <GroupIcon size={17} />
@@ -2333,7 +2379,8 @@ export default function FreeStudio({
             style={{ width: page.width * zoom, height: page.height * zoom }}
           >
             <span className="free-page-label">
-              第 {pageIndex + 1} 页 / 共 {model.current.pages.length} 页
+              第 {pageIndex + 1} 页 / 共{" "}
+              {workshopPreview?.pageCount || model.current.pages.length} 页
             </span>
             <div
               className={`free-canvas-host ${grid ? "with-grid" : ""} ${flowBase ? "with-source" : ""}`}
@@ -2388,6 +2435,27 @@ export default function FreeStudio({
               <div className="free-guide free-guide-h" />
             </div>
           </div>
+          {workshopPreview &&
+            Array.from(
+              { length: workshopPreview.pageCount - 1 },
+              (_, index) => (
+                <div
+                  key={index}
+                  className="free-page-frame maker-preview-page"
+                  style={{
+                    width: page.width * zoom,
+                    height: page.height * zoom,
+                  }}
+                >
+                  <span className="free-page-label">
+                    第 {index + 2} 页 · 模板预览
+                  </span>
+                  <div className="free-source-paper">
+                    {renderPaper?.(index + 1, zoom)}
+                  </div>
+                </div>
+              ),
+            )}
           {busy && (
             <FreeLoading overlay mode={workshop ? "模板制造" : "自由模式"} />
           )}
@@ -2425,16 +2493,23 @@ export default function FreeStudio({
             </div>
             <div className="free-side-scroll">
               {propertiesAddon}
-              {insertion && one && (
+              {workshopPreview && one && (
                 <label className="maker-object-scope">
                   用于
                   <select
                     aria-label="元素使用范围"
-                    value={
-                      (one as Item & { templateRole?: string }).templateRole ||
-                      "page"
-                    }
-                    onChange={(e) => patch({ templateRole: e.target.value })}
+                    value={workshopRole(one)}
+                    onChange={(e) => {
+                      const role = e.target.value as TemplateZone["role"];
+                      const from = workshopPreview.frames[workshopRole(one)];
+                      const to = workshopPreview.frames[role];
+                      if (from && to)
+                        patch({
+                          templateRole: role,
+                          left: one.left + to.x - from.x,
+                          top: one.top + to.y - from.y,
+                        });
+                    }}
                   >
                     <option value="section">每个板块标题</option>
                     <option value="header">个人信息区</option>
@@ -3163,7 +3238,7 @@ export default function FreeStudio({
                   )}
                 </>
               )}
-              {!insertion && (
+              {!workshop && (
                 <>
                   <section>
                     <h3>页面操作</h3>

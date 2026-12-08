@@ -168,3 +168,44 @@
 .has-region-template .row-header > .ink {
   text-align: inherit;
 }
+
+.maker-art-source {
+  position: absolute;
+  pointer-events: none;
+}
+.region-workshop .maker-preview-page {
+  margin-top: 44px;
+}
+.maker-zone-outline[data-scope="active"] {
+  stroke-width: 1.8;
+}
+.maker-scope {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.maker-scope legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.maker-scope > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.maker-scope button {
+  padding: 5px 6px;
+  font-size: 12px;
+}
+.maker-scope button[aria-pressed="true"] {
+  border-color: #b87559;
+  background: #efe4da;
+  color: #714831;
+}
+[data-theme="dark"] .studio .maker-scope button[aria-pressed="true"] {
+  border-color: #d29b80;
+  background: #43342d;
+  color: #f1c7ae;
+}
