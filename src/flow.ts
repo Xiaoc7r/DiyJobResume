@@ -7,6 +7,7 @@ import type { ExperienceBlock } from "./experience";
 import { readFreeDocument } from "./freeform";
 import type { FreeDocument } from "./freeform";
 import { isResumeFont, type ResumeFont } from "./resumeFonts";
+import { maxPictureSourceLength } from "./uploadImages";
 export { demoFor } from "./samples";
 export const PAGE = { width: 794, height: 1123 };
 export const STORAGE_KEY = "diyjobresume.document.v2";
@@ -631,7 +632,7 @@ export function readResume(raw: unknown): Resume {
       (p: any) =>
         p &&
         typeof p.src === "string" &&
-        p.src.length < 2200000 &&
+        p.src.length < maxPictureSourceLength &&
         /^data:image\/(png|jpeg|webp);base64,[a-z\d+/=]+$/i.test(p.src),
     )
     .map((p: any) => ({

@@ -248,7 +248,7 @@ export function ProductTour({ onClose }: { onClose: () => void }) {
                     <div className="tour-tools-grid tour-free-tools">
                       <span className="tour-upload">
                         <ImagePlus />
-                        上传图片
+                        上传图标
                       </span>
                       <span>
                         <Square />
@@ -347,7 +347,7 @@ export function ProductTour({ onClose }: { onClose: () => void }) {
                 ].map((icon, i) => (
                   <span key={i} className={phase === i ? "active" : ""}>
                     {icon}
-                    {["画笔", "矩形", "直线", "上传图片"][i]}
+                    {["画笔", "矩形", "直线", "上传图标"][i]}
                   </span>
                 ))}
               </div>

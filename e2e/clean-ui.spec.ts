@@ -110,6 +110,7 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
     "增大左右页边距",
     "减小行距倍数",
     "增大行距倍数",
+    "简历字体",
     "简单编辑使用帮助",
   ]);
   await page.getByRole("button", { name: "间距与字号", exact: true }).click();
@@ -122,7 +123,8 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
     ]);
   expect(rows).toHaveLength(3);
   await page.screenshot({ path: "../clean-typography.png" });
-  await dialog.getByLabel("简历字体", { exact: true }).selectOption("serif");
+  await dialog.getByRole("combobox", { name: "简历字体", exact: true }).click();
+  await page.getByRole("option", { name: "思源宋体", exact: true }).click();
   await expect(page.locator(".resume-paper").first()).toHaveCSS(
     "font-family",
     /Noto Serif SC/,

@@ -2102,23 +2102,25 @@ a {
   color: #94654e;
 }
 .css-backdrop {
-  justify-content: flex-start;
-  padding: 80px 16px 16px;
+  padding: 16px;
 }
 .css-panel {
-  width: min(440px, 95vw);
+  width: min(510px, 100%);
   margin: 0;
-  align-self: flex-start;
-  background: #fffefaf5;
+  padding: 22px;
+  border-radius: 18px;
 }
-.css-hint {
-  font-size: 12px;
-  color: #79736d;
-  line-height: 1.8;
+.css-panel .modal-heading {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.css-panel .modal-heading h2 {
+  margin: 0;
 }
 .css-panel textarea {
   width: 100%;
-  height: 310px;
+  display: block;
+  height: min(310px, 52dvh);
   resize: vertical;
   padding: 14px;
   border: 1px solid #dedbd7;
@@ -3310,6 +3312,19 @@ a {
   font-size: 12px;
   color: #89583e;
   text-decoration: none;
+}
+.image-upload-dialog.is-icon footer {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.image-upload-dialog.is-icon footer > a {
+  order: 1;
+}
+.image-upload-dialog.is-icon footer > div {
+  justify-content: flex-start;
+}
+.crest-library-link:hover {
+  text-decoration: underline;
 }
 .image-upload-dialog button:focus-visible,
 .image-upload-dialog a:focus-visible {

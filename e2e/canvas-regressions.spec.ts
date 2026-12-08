@@ -13,6 +13,45 @@ async function elements(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /^画布元素/ }).click();
 }
 
+test("canvas icon upload previews a dropped SVG and adds it only on confirmation", async ({
+  page,
+}) => {
+  await openCanvas(page);
+  await page.getByRole("button", { name: "上传图标", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "上传图标", exact: true });
+  const confirm = dialog.getByRole("button", { name: "确认添加" });
+  await expect(confirm).toBeDisabled();
+  await expect(
+    dialog.getByRole("link", { name: "查找神秘小图标" }),
+  ).toHaveAttribute("href", "https://www.iconfont.cn/");
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File(
+        [
+          '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="12" fill="#346a86"/></svg>',
+        ],
+        "测试图标.svg",
+        { type: "image/svg+xml" },
+      ),
+    );
+    return transfer;
+  });
+  await dialog
+    .getByRole("button", { name: /选择图标或拖入/ })
+    .dispatchEvent("drop", { dataTransfer });
+  await expect(dialog.getByRole("img", { name: "图标预览" })).toHaveAttribute(
+    "src",
+    /^data:image\/png;base64,/,
+  );
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await elements(page);
+  await expect(
+    page.getByText("测试图标.svg", { exact: true }).first(),
+  ).toBeVisible();
+});
+
 test("crest is selectable, editable, copyable and keeps transparent/white variants across modes and reload", async ({
   page,
 }) => {

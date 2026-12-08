@@ -90,6 +90,7 @@ import {
 import { NumericInput, trackPointer } from "./interaction";
 import { exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
+import { ImageUploadDialog } from "./ImageUploadDialog";
 import { PreviewZoom } from "./PreviewZoom";
 import { loadResumeFonts } from "./resumeFonts";
 import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
@@ -303,8 +304,8 @@ export default function FreeStudio({
     history.current.push(JSON.stringify(model.current));
   const updateRef = useRef<() => void>(() => {}),
     commitRef = useRef<() => void>(() => {});
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
-    imageInput = useRef<HTMLInputElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [imageUpload, setImageUpload] = useState(false);
   const clipboard = useRef<Item[]>([]),
     guides = useRef({ x: -1, y: -1 }),
     panning = useRef<{
@@ -948,50 +949,23 @@ export default function FreeStudio({
     object.scaleToWidth(28);
     add([object], name);
   };
-  const uploadImage = async (file: File) => {
+  const addUploadedImage = async (
+    src: string,
+    name: string,
+    signal: AbortSignal,
+  ) => {
     const current = pageTask();
-    if (
-      !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-      file.size === 0 ||
-      file.size > 15000000
-    ) {
-      onNotice?.("请选择 15 MB 以内的 PNG、JPEG 或 WebP 图片。");
+    if (!scene.current || !current()) throw new Error("画布尚未就绪，请重试。");
+    const image = await FabricImage.fromURL(src);
+    if (signal.aborted || !current()) {
+      image.dispose();
+      if (!signal.aborted)
+        throw new Error("页面已切换，请确认添加位置后重试。");
       return;
     }
-    try {
-      const fileUrl = URL.createObjectURL(file);
-      let optimizedSrc: string;
-      try {
-        const image = new Image();
-        image.src = fileUrl;
-        await image.decode();
-        if (!current()) return;
-        const out = document.createElement("canvas");
-        const ratio = Math.min(
-          1,
-          1400 / Math.max(image.naturalWidth, image.naturalHeight),
-        );
-        out.width = Math.max(1, Math.round(image.naturalWidth * ratio));
-        out.height = Math.max(1, Math.round(image.naturalHeight * ratio));
-        const context = out.getContext("2d");
-        if (!context) throw new Error("图片画布不可用");
-        context.drawImage(image, 0, 0, out.width, out.height);
-        // Preserve transparency in PNG and WebP uploads.
-        optimizedSrc = out.toDataURL(file.type, 0.88);
-      } finally {
-        URL.revokeObjectURL(fileUrl);
-      }
-      const optimized = await FabricImage.fromURL(optimizedSrc);
-      if (!current()) {
-        optimized.dispose();
-        return;
-      }
-      optimized.set({ ...base, left: 60, top: 80 });
-      optimized.scaleToWidth(Math.min(180, optimized.width));
-      add([optimized], file.name);
-    } catch {
-      if (current()) onNotice?.("图片未能读取，请换一张图片。");
-    }
+    image.set({ ...base, left: 60, top: 80 });
+    image.scaleToWidth(Math.min(180, image.width));
+    add([image], name);
   };
   const insertTable = () => {
     const objects: Item[] = [],
@@ -1871,10 +1845,10 @@ export default function FreeStudio({
                     <button
                       className="free-upload-primary"
                       disabled={busy}
-                      onClick={() => imageInput.current?.click()}
+                      onClick={() => setImageUpload(true)}
                     >
                       <ImagePlus size={19} />
-                      <span>上传图片</span>
+                      <span>上传图标</span>
                     </button>
                     {[
                       ["分隔线", Minus],
@@ -3379,17 +3353,13 @@ export default function FreeStudio({
           属性
         </button>
       </nav>
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void uploadImage(file);
-          e.target.value = "";
-        }}
-      />
+      {imageUpload && (
+        <ImageUploadDialog
+          kind="图标"
+          onConfirm={addUploadedImage}
+          onClose={() => setImageUpload(false)}
+        />
+      )}
       {confirm && (
         <div className="free-confirm-backdrop">
           <section
