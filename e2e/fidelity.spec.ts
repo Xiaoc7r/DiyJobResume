@@ -366,11 +366,14 @@ test("source, local logo and shapes are included in both image exports", async (
   const { createCanvas } = await import("@napi-rs/canvas");
   const logo = createCanvas(40, 40);
   logo.getContext("2d").fillRect(0, 0, 40, 40);
-  await page.locator(".free-studio input[type=file]").setInputFiles({
+  await page.getByRole("button", { name: "上传图标", exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "上传图标" });
+  await upload.getByLabel("图标文件").setInputFiles({
     name: "测试校徽.png",
     mimeType: "image/png",
     buffer: logo.toBuffer("image/png"),
   });
+  await upload.getByRole("button", { name: "确认添加" }).click();
   await expect(
     page.getByRole("heading", { name: "图片设置", exact: true }),
   ).toBeVisible();

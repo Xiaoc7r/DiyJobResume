@@ -236,9 +236,58 @@
   pointer-events: none;
 }
 
-.format-toolbar .font-label select {
-  padding-block: 2px;
-  max-width: 106px;
+.studio .resume-font-control > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--toolbar-field-height, 29px);
+  width: 106px;
+  padding: 2px 7px;
+  border: 1px solid light-dark(#dedbd7, #4c4840);
+  border-radius: 5px;
+  background: light-dark(#fff, #2e2c27);
+  color: light-dark(#6a6359, #e1dcd4);
+  font: inherit;
+  cursor: pointer;
+}
+.resume-font-control > button span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.resume-font-menu {
+  position: fixed;
+  z-index: 200;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid light-dark(#ded8d0, #49463d);
+  border-radius: 8px;
+  background: light-dark(#fffdfa, #2b2925);
+  color: light-dark(#3e3832, #e1dcd4);
+  box-shadow: 0 8px 24px #0002;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+.resume-font-menu [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 29px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.resume-font-menu [role="option"].is-active {
+  background: light-dark(#f1e8e0, #40362e);
+}
+.resume-font-menu [aria-selected="true"] {
+  color: light-dark(#875038, #e1ad91);
 }
 .toolbar-stepper {
   display: grid;

@@ -71,16 +71,19 @@ test("template workshop edits bright regions live and applies only heading and h
   await page.getByLabel("元素 X 位置", { exact: true }).fill("42");
   await expect(page.locator(".maker-overflow-note")).toHaveCount(0);
   await page.getByLabel("模板名称", { exact: true }).fill("实时区域模板");
-  await page
-    .locator('.free-studio input[type="file"]')
+  await page.getByRole("button", { name: "添加元素", exact: true }).click();
+  await page.getByRole("button", { name: "上传图标", exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "上传图标" });
+  await upload
+    .getByLabel("图标文件")
     .setInputFiles(path.resolve("src/assets/company.png"));
+  await upload.getByRole("button", { name: "确认添加" }).click();
   await expect(page.getByRole("button", { name: /^画布元素/ })).toContainText(
     "2",
   );
   await expect(page.locator(".free-detail-preview")).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "模板字体" })
-    .selectOption("founderKai");
+  await page.getByRole("combobox", { name: "模板字体" }).click();
+  await page.getByRole("option", { name: "霞鹜文楷 GB", exact: true }).click();
   await page.screenshot({ path: "../regions-workshop.png" });
   await page.getByRole("button", { name: "保存模板", exact: true }).click();
   const card = page.getByRole("button", {

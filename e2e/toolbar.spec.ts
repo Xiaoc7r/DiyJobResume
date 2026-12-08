@@ -72,8 +72,10 @@ test("compact shared zoom, direct theme colors, and staged crest replacement", a
   const drop = await page.evaluateHandle(
     (bytes) => {
       const transfer = new DataTransfer();
+      const largeImage = new Uint8Array(2_000_000);
+      largeImage.set(bytes);
       transfer.items.add(
-        new File([new Uint8Array(bytes)], "photo.png", { type: "image/png" }),
+        new File([largeImage], "photo.png", { type: "image/png" }),
       );
       return transfer;
     },
@@ -87,6 +89,14 @@ test("compact shared zoom, direct theme colors, and staged crest replacement", a
   await expect(
     page.locator('.floating-picture[aria-label^="证件照"]'),
   ).toHaveCount(1);
+  await expect(photo).toBeHidden();
+  await expect(page.locator(".save-state")).toHaveText("已保存到本机");
+  await page.reload();
+  const photoSrc = await page
+    .locator('.floating-picture[aria-label^="证件照"] img')
+    .getAttribute("src");
+  expect(photoSrc?.startsWith("data:image/")).toBe(true);
+  expect(photoSrc!.length).toBeLessThan(100_000);
   await page.getByLabel("预览缩放", { exact: true }).fill("140");
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await expect(page.getByLabel("预览缩放", { exact: true })).toHaveValue("140");

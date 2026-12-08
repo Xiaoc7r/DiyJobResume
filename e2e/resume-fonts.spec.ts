@@ -1,5 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { resumeFonts, type ResumeFont } from "../src/resumeFonts";
+
+async function chooseFont(page: Page, picker: Locator, font: ResumeFont) {
+  await picker.click();
+  await page
+    .getByRole("option", { name: resumeFonts[font].label, exact: true })
+    .click();
+}
 
 test("optional fonts load on demand and survive reload and SVG export", async ({
   page,
@@ -17,7 +25,8 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   const picker = page.getByRole("combobox", { name: "简历字体", exact: true });
-  await expect(picker.locator("option")).toHaveText([
+  await picker.click();
+  await expect(page.getByRole("option")).toHaveText([
     "思源黑体",
     "思源宋体",
     "霞鹜文楷 GB",
@@ -32,11 +41,12 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
     "霞鹜漫黑",
     "975 圆体",
   ]);
+  await picker.press("Escape");
   expect(optionalFontRequests).toEqual([]);
 
   await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
   await page.locator("[data-simple]").first().fill("楷体简历");
-  await picker.selectOption("wenkaiSC");
+  await chooseFont(page, picker, "wenkaiSC");
   const loaded = () =>
     page.evaluate(() =>
       Array.from(document.fonts).some(
@@ -52,11 +62,11 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   expect(
     optionalFontRequests.every((path) => path.includes("lxgwwenkai-")),
   ).toBe(true);
-  await picker.selectOption("pingfang");
-  await expect(picker).toHaveValue("pingfang");
+  await chooseFont(page, picker, "pingfang");
+  await expect(picker).toHaveText(resumeFonts.pingfang.label);
   await expect(page.locator(".save-state")).toHaveText("已保存到本机");
   await page.reload();
-  await expect(picker).toHaveValue("pingfang");
+  await expect(picker).toHaveText(resumeFonts.pingfang.label);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -108,7 +118,7 @@ test("all thirteen font choices render the advertised web face without installed
     await editor.fill(
       ["nunito", "inter", "sourceSerif"].includes(id) ? "Resume" : "简历排版",
     );
-    await picker.selectOption(id);
+    await chooseFont(page, picker, id);
     await expect
       .poll(
         async () => {
@@ -145,13 +155,13 @@ test("font changes keep the paper and export consistent during a slow or failed 
     await route.continue();
   });
   try {
-    await picker.selectOption("pingfang");
+    await chooseFont(page, picker, "pingfang");
     await expect(picker).toHaveAttribute("aria-busy", "true");
     await expect(exportPdf).toBeDisabled();
     await expect(paper).toHaveCSS("font-family", /Noto Sans SC/);
 
-    await picker.selectOption("serif");
-    await expect(picker).toHaveValue("serif");
+    await chooseFont(page, picker, "serif");
+    await expect(picker).toHaveText(resumeFonts.serif.label);
     await expect(exportPdf).toBeEnabled();
     release();
     await page.evaluate(() => document.fonts.ready);
@@ -159,16 +169,45 @@ test("font changes keep the paper and export consistent during a slow or failed 
 
     const asset = /douyin-.*\.woff2(?:\?.*)?$/;
     await page.route(asset, (route) => route.abort(), { times: 1 });
-    await picker.selectOption("dingtalk");
+    await chooseFont(page, picker, "dingtalk");
     await expect(page.getByText(/抖音美好体.*加载失败/)).toBeVisible();
-    await expect(picker).toHaveValue("serif");
+    await expect(picker).toHaveText(resumeFonts.serif.label);
     await expect(exportPdf).toBeEnabled();
     await expect(paper).toHaveCSS("font-family", /^"?Noto Serif SC/);
 
-    await picker.selectOption("dingtalk");
-    await expect(picker).toHaveValue("dingtalk");
+    await chooseFont(page, picker, "dingtalk");
+    await expect(picker).toHaveText(resumeFonts.dingtalk.label);
     await expect(paper).toHaveCSS("font-family", /^"?Douyin Sans/);
     await expect(exportPdf).toBeEnabled();
+  } finally {
+    release();
+  }
+});
+
+test("reopening the font menu during a load keeps it open and keyboard operable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const picker = page.getByRole("combobox", { name: "简历字体", exact: true });
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/chill-duan-.*\.woff2$/, async (route) => {
+    await hold;
+    await route.continue();
+  });
+  try {
+    await chooseFont(page, picker, "pingfang");
+    await expect(picker).toHaveAttribute("aria-busy", "true");
+    await picker.click();
+    await expect(page.getByRole("listbox", { name: "简历字体" })).toBeVisible();
+    release();
+    await expect(picker).toHaveText(resumeFonts.pingfang.label);
+    await expect(picker).toHaveAttribute("aria-expanded", "true");
+    await picker.press("Home");
+    await picker.press("ArrowDown");
+    await picker.press("Enter");
+    await expect(picker).toHaveText(resumeFonts.serif.label);
+    await expect(picker).toHaveAttribute("aria-expanded", "false");
   } finally {
     release();
   }

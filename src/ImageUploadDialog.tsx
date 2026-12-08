@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { X, GraduationCap, ArrowUpRight, UserRound } from "lucide-react";
+import {
+  X,
+  GraduationCap,
+  ArrowUpRight,
+  UserRound,
+  ImagePlus,
+} from "lucide-react";
+import {
+  imageUploads,
+  readUploadImage,
+  uploadAccept,
+  uploadFormats,
+  type ImageUploadKind,
+} from "./uploadImages";
+
+const libraryLinks = {
+  校徽: { href: "https://www.urongda.com/logos", label: "查找校徽" },
+  图标: { href: "https://www.iconfont.cn/", label: "查找神秘小图标" },
+} as const;
 
 export function ImageUploadDialog({
   kind,
@@ -7,54 +25,49 @@ export function ImageUploadDialog({
   onClose,
   onConfirm,
 }: {
-  kind: "证件照" | "校徽";
+  kind: ImageUploadKind;
   current?: string;
   onClose: () => void;
-  onConfirm: (src: string) => void;
+  onConfirm: (
+    src: string,
+    name: string,
+    signal: AbortSignal,
+  ) => void | Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null),
     request = useRef(0),
-    reading = useRef<FileReader | null>(null);
+    confirming = useRef<AbortController | null>(null);
+  const library = kind === "证件照" ? null : libraryLinks[kind];
+  const Icon =
+    kind === "证件照" ? UserRound : kind === "校徽" ? GraduationCap : ImagePlus;
   const [src, setSrc] = useState(""),
     [name, setName] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [adding, setAdding] = useState(false),
     [dragging, setDragging] = useState(false);
+  const close = () => {
+    request.current++;
+    confirming.current?.abort();
+    onClose();
+  };
   useEffect(() => {
     dialog.current?.showModal();
     return () => {
       request.current++;
-      reading.current?.abort();
+      confirming.current?.abort();
     };
   }, []);
   const load = async (file?: File) => {
-    if (!file) return;
+    if (!file || confirming.current) return;
     const id = ++request.current;
-    reading.current?.abort();
     setError("");
+    setSrc("");
+    setName("");
     setBusy(true);
     try {
-      if (
-        !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-        file.size === 0 ||
-        file.size > 1500000
-      )
-        throw new Error("请选择 1.5 MB 以内的 PNG、JPG 或 WebP 图片。");
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reading.current = reader;
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("图片读取失败，请重新选择。"));
-        reader.onabort = () =>
-          reject(new DOMException("读取已取消", "AbortError"));
-        reader.readAsDataURL(file);
-      });
-      if (id !== request.current) return;
-      reading.current = null;
-      const image = new Image();
-      image.src = data;
-      await image.decode();
+      const data = await readUploadImage(file, kind);
       if (id === request.current) {
         setSrc(data);
         setName(file.name);
@@ -68,20 +81,17 @@ export function ImageUploadDialog({
         );
       }
     } finally {
-      if (id === request.current) {
-        reading.current = null;
-        setBusy(false);
-      }
+      if (id === request.current) setBusy(false);
     }
   };
   return (
     <dialog
       ref={dialog}
-      className={`image-upload-dialog ${kind === "证件照" ? "is-photo" : "is-crest"}`}
+      className={`image-upload-dialog ${kind === "证件照" ? "is-photo" : kind === "图标" ? "is-icon" : "is-crest"}`}
       aria-label={`上传${kind}`}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        close();
       }}
       onPaste={(e) => {
         const file = [...e.clipboardData.files].find((entry) =>
@@ -92,7 +102,7 @@ export function ImageUploadDialog({
           void load(file);
         }
       }}
-      onClose={onClose}
+      onClose={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
@@ -102,7 +112,7 @@ export function ImageUploadDialog({
             e.clientY < r.top ||
             e.clientY > r.bottom
           )
-            onClose();
+            close();
         }
       }}
     >
@@ -114,7 +124,7 @@ export function ImageUploadDialog({
           type="button"
           autoFocus
           aria-label={`关闭${kind}窗口`}
-          onClick={onClose}
+          onClick={close}
         >
           <X size={20} />
         </button>
@@ -122,7 +132,8 @@ export function ImageUploadDialog({
       <button
         type="button"
         className={`crest-drop ${dragging ? "dragging" : ""}`}
-        aria-busy={busy}
+        aria-busy={busy || adding}
+        disabled={adding}
         onClick={() => input.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -137,22 +148,24 @@ export function ImageUploadDialog({
       >
         {src || current ? (
           <img src={src || current} alt={`${kind}预览`} />
-        ) : kind === "证件照" ? (
-          <UserRound size={36} />
         ) : (
-          <GraduationCap size={36} />
+          <Icon size={36} />
         )}
         <strong>
           {busy ? "正在读取图片…" : src ? name : `选择${kind}或拖入`}
         </strong>
-        <span>{src ? "重新选择" : "PNG · JPG · WebP · 1.5 MB"}</span>
+        <span>
+          {src
+            ? "重新选择"
+            : `${uploadFormats(kind)} · ${imageUploads[kind].limit} MB`}
+        </span>
       </button>
       <input
         ref={input}
         hidden
         type="file"
         aria-label={`${kind}文件`}
-        accept="image/png,image/jpeg,image/webp"
+        accept={uploadAccept(kind)}
         onChange={(e) => {
           void load(e.target.files?.[0]);
           e.target.value = "";
@@ -164,37 +177,50 @@ export function ImageUploadDialog({
         </p>
       )}
       <footer>
-        {kind === "校徽" && (
+        {library && (
           <a
             className="crest-library-link"
-            href="https://www.urongda.com/logos"
+            href={library.href}
             target="_blank"
             rel="noopener noreferrer"
           >
-            查找校徽
+            {library.label}
             <ArrowUpRight size={14} />
           </a>
         )}
         <div>
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={close}>
             取消
           </button>
           <button
             type="button"
             className="primary"
-            disabled={!src || busy}
-            onClick={() => {
+            disabled={!src || busy || adding}
+            onClick={async () => {
+              if (confirming.current) return;
+              const task = new AbortController();
+              confirming.current = task;
+              setAdding(true);
+              setError("");
               try {
-                onConfirm(src);
-                onClose();
+                await onConfirm(src, name, task.signal);
+                if (!task.signal.aborted) onClose();
               } catch (e) {
-                setError(
-                  e instanceof Error ? e.message : `${kind}添加失败，请重试。`,
-                );
+                if (!task.signal.aborted)
+                  setError(
+                    e instanceof Error
+                      ? e.message
+                      : `${kind}添加失败，请重试。`,
+                  );
+              } finally {
+                if (!task.signal.aborted) {
+                  confirming.current = null;
+                  setAdding(false);
+                }
               }
             }}
           >
-            确认添加
+            {adding ? "正在添加…" : "确认添加"}
           </button>
         </div>
       </footer>

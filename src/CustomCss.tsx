@@ -46,18 +46,11 @@ export function CustomCss({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-heading">
-          <div>
-            <h2>自定义 CSS</h2>
-            <p>仅作用于简历，预览与 PDF 同步。应用后自动保存。</p>
-          </div>
+          <h2>自定义 CSS</h2>
           <button aria-label="关闭 CSS 编辑" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
-        <p className="css-hint">
-          姓名用 .row-name，板块标题用 .row-section，正文用 .row-text，标签用
-          code。覆盖字号可加 !important。
-        </p>
         <textarea
           aria-label="CSS 样式"
           spellCheck={false}
