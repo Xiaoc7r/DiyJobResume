@@ -23,12 +23,11 @@ import {
   sourceContentStyle,
   sourceFrameStyle,
 } from "./freeform";
-import type { FreeDocument } from "./freeform";
+import type { FreeDocument, SourceDesign } from "./freeform";
 import { lineHtml, rowStyle } from "./render";
 import { resumeFonts, useResumeFont } from "./resumeFonts";
 import { rowMeasurements } from "./paperLayout";
 import { lineDesignResolver } from "./templateStyle";
-import type { TemplateStyle } from "./templateStyle";
 import { buildTemplateArt } from "./templateArt";
 import { setSvgContent } from "./scenePreview";
 import type { WorkshopArt } from "./scenePreview";
@@ -37,6 +36,7 @@ import type { TemplateZone } from "./TemplateDecorations";
 import {
   MAKER_DRAFT_KEY,
   newTemplateId,
+  readPreviewLabels,
   saveUserTemplate,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
@@ -46,11 +46,50 @@ import "./template-maker.css";
 
 const sample =
   "# 示例姓名\n手机号码 | 邮箱地址 | 个人主页\n## 教育背景\n### 学校名称 | 专业与学位 | 2021.09 — 2025.06\n荣誉：国家奖学金、大学英语六级。\n## 工作经历\n### 公司名称 | 岗位名称 | 2024.07 — 至今\n负责业务模块开发与团队协作，完成需求分析、功能实现与上线交付。\n- 优化业务流程，解决实际使用中的问题。\n- 完善测试与监控，持续改进交付质量。\n## 项目经历\n### 项目名称 | 核心开发者 | 2024.01 — 2024.06\n- 负责核心功能设计、开发与验证。\n- 结合使用反馈，持续优化功能体验。\n## 专业技能\n- 熟悉相关开发工具与工作方法。\n- 具备良好的沟通与协作能力。";
+const sampleDocumentLines = () =>
+  parseMarkdown(sample).map((line, index) => ({
+    ...line,
+    id: `template-example-${index}`,
+  }));
 const defaultAreas = { header: 84, section: 30 };
+const editableSlots = ["name", "contact", "section"] as const;
+type EditableSlot = (typeof editableSlots)[number];
+const slotLabels: Record<EditableSlot, string> = {
+  name: "姓名",
+  contact: "联系方式",
+  section: "板块标题",
+};
+function appearanceSlots(
+  settings: Settings,
+  design: FreeDocument["sourceDesign"],
+) {
+  const fontFamily = resumeFonts[settings.font].stack.replaceAll('"', "");
+  const slot = (
+    role: EditableSlot,
+    fontSize: number,
+    color: string,
+  ): SourceDesign => ({
+    fontSize,
+    color,
+    lineHeight: settings.lineHeight,
+    ...design?.[role],
+    fontFamily,
+  });
+  return {
+    name: slot("name", settings.types.name.size, settings.color),
+    contact: slot(
+      "contact",
+      Math.round(settings.types.name.size * 5.5) / 10,
+      settings.color,
+    ),
+    section: slot("section", settings.types.section.size, settings.accent),
+  };
+}
 type Frames = Partial<Record<TemplateZone["role"], TemplateZone>>;
 type MakerSnapshot = {
   doc: Resume;
   areas: typeof defaultAreas;
+  labels: Record<string, string>;
   frames?: Frames;
 };
 
@@ -91,6 +130,7 @@ function initialDraft(editing?: UserTemplate) {
         id: string;
         regions?: typeof defaultAreas;
         frames?: Frames;
+        labels?: Record<string, string>;
       }
     | undefined;
   if (!editing)
@@ -132,16 +172,27 @@ function initialDraft(editing?: UserTemplate) {
     stored = undefined;
     return initialDraftFresh();
   }
-  doc.lines = parseMarkdown(sample);
+  doc.lines = sampleDocumentLines();
   doc.pictures = [];
   doc.template = "blue";
   delete doc.templateStyle;
   doc.settings.customCss = "";
+  const stagedDesign = doc.freeform?.sourceDesign;
+  const typography = Object.fromEntries(
+    editableSlots.flatMap((role) => {
+      const existing = stagedDesign?.[role];
+      const saved = editing?.slots[role];
+      if (existing) return [[role, existing]];
+      if (!saved) return [];
+      const { fontFamily: _font, ...style } = saved;
+      return [[role, style]];
+    }),
+  );
   doc.freeform = {
     version: 1,
     base: "flow",
     source: "",
-    sourceDesign: {},
+    sourceDesign: typography,
     pages: [
       {
         ...(doc.freeform?.pages[0] || blankFreePage()),
@@ -173,6 +224,7 @@ function initialDraft(editing?: UserTemplate) {
     id: editing?.id || stored?.id || newTemplateId(),
     regions: editing?.regions || stored?.regions || defaultAreas,
     frames: savedFrames,
+    labels: readPreviewLabels(editing?.previewLabels || stored?.labels),
   };
 }
 function initialDraftFresh() {
@@ -181,7 +233,7 @@ function initialDraftFresh() {
       version: 2,
       name: "我的模板",
       template: "blue",
-      lines: parseMarkdown(sample),
+      lines: sampleDocumentLines(),
       pictures: [],
       settings: {
         ...defaultSettings(),
@@ -204,6 +256,7 @@ function initialDraftFresh() {
     id: newTemplateId(),
     regions: defaultAreas,
     frames: undefined,
+    labels: {} as Record<string, string>,
   };
 }
 export function TemplateMaker({
@@ -231,7 +284,7 @@ export function TemplateMaker({
   editing?: UserTemplate;
   modeTabs: ReactNode;
   apiRef: RefObject<FreeStudioApi | null>;
-  onSaved: (templates: UserTemplate[]) => void;
+  onSaved: (templates: UserTemplate[], saved: UserTemplate) => void;
   onNotice: (message: string) => void;
   zoom: number;
   onZoom: (zoom: number) => void;
@@ -251,7 +304,9 @@ export function TemplateMaker({
   const [doc, setDoc] = useState(initial.doc),
     [name, setName] = useState(initial.name),
     [id, setId] = useState(initial.id),
-    [areas, setAreas] = useState(initial.regions);
+    [areas, setAreas] = useState(initial.regions),
+    [labels, setLabels] = useState(initial.labels);
+  const [selectedRow, setSelectedRow] = useState<string>();
   const [pages, setPages] = useState<Piece[][]>([[]]),
     [saving, setSaving] = useState(false);
   const fontVersion = useResumeFont(doc.settings.font);
@@ -277,17 +332,49 @@ export function TemplateMaker({
         : { header, section, overflowing },
     );
   };
-  const current = useRef({ doc, name, id, areas });
-  current.current = { doc, name, id, areas };
+  const current = useRef({ doc, name, id, areas, labels });
+  current.current = { doc, name, id, areas, labels };
   const saved = useRef(false),
     savingNow = useRef(false),
     measureHost = useRef<HTMLDivElement>(null),
     frames = useRef(initial.frames);
   const [measurements] = useState(rowMeasurements);
-  const lines = useMemo(
+  const sampleLines = useMemo(
     () => previewLines(sourceLines, doc.lines),
     [sourceLines, doc.lines],
   );
+  const slotsByRow = useMemo(
+    () =>
+      new Map(
+        sampleLines.flatMap((row, index): [string, EditableSlot][] => {
+          if (row.kind === "name") return [[row.id, "name"]];
+          if (index === 1) return [[row.id, "contact"]];
+          if (row.kind === "section") return [[row.id, "section"]];
+          return [];
+        }),
+      ),
+    [sampleLines],
+  );
+  const lines = useMemo(
+    () =>
+      sampleLines.map((row) => {
+        const role = slotsByRow.get(row.id);
+        if (!role) return row;
+        const label = labels[role === "section" ? row.id : role];
+        return label === undefined ? row : { ...row, text: label };
+      }),
+    [sampleLines, slotsByRow, labels],
+  );
+  const selectedLine = selectedRow
+    ? lines.find((row) => row.id === selectedRow)
+    : undefined;
+  const selectedSlot = selectedRow ? slotsByRow.get(selectedRow) : undefined;
+  const pickRow = (id: string) => {
+    const role = slotsByRow.get(id);
+    if (!role) return;
+    setScope(role === "section" ? "section" : "header");
+    setSelectedRow(id);
+  };
   const history = useRef<{ past: MakerSnapshot[]; future: MakerSnapshot[] }>({
     past: [],
     future: [],
@@ -295,6 +382,7 @@ export function TemplateMaker({
   const snapshot = (): MakerSnapshot => ({
     doc: current.current.doc,
     areas: current.current.areas,
+    labels: current.current.labels,
     frames: frames.current,
   });
   const checkpoint = () => {
@@ -334,29 +422,24 @@ export function TemplateMaker({
     onNotice,
     onChange: (font) => patch({ font }),
   });
-  const slots = useMemo<TemplateStyle["slots"]>(
-    () => ({
-      name: {
-        fontSize: doc.settings.types.name.size,
-        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
-        color: doc.settings.color,
-        lineHeight: doc.settings.lineHeight,
-      },
-      contact: {
-        fontSize: Math.round(doc.settings.types.name.size * 0.55 * 10) / 10,
-        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
-        color: doc.settings.color,
-        lineHeight: doc.settings.lineHeight,
-      },
-      section: {
-        fontSize: doc.settings.types.section.size,
-        fontFamily: resumeFonts[doc.settings.font].stack.replaceAll('"', ""),
-        color: doc.settings.accent,
-        lineHeight: doc.settings.lineHeight,
-      },
-    }),
-    [doc.settings],
+  const slots = useMemo(
+    () => appearanceSlots(doc.settings, doc.freeform?.sourceDesign),
+    [doc.settings, doc.freeform?.sourceDesign],
   );
+  const patchSlot = (role: EditableSlot, values: SourceDesign) => {
+    const currentDoc = current.current.doc;
+    const freeform = currentDoc.freeform!;
+    update({
+      ...currentDoc,
+      freeform: {
+        ...freeform,
+        sourceDesign: {
+          ...freeform.sourceDesign,
+          [role]: { ...freeform.sourceDesign?.[role], ...values },
+        },
+      },
+    });
+  };
   const designFor = useMemo(
     () =>
       lineDesignResolver({
@@ -479,7 +562,7 @@ export function TemplateMaker({
   useEffect(() => {
     const timer = setTimeout(persist, 250);
     return () => clearTimeout(timer);
-  }, [doc, name, id, areas]);
+  }, [doc, name, id, areas, labels]);
   useEffect(() => () => persist(), []);
   const travel = (back: boolean) => {
     const from = back ? history.current.past : history.current.future,
@@ -490,7 +573,9 @@ export function TemplateMaker({
       frames.current = next.frames;
       current.current.doc = next.doc;
       current.current.areas = next.areas;
+      current.current.labels = next.labels;
       setAreas(next.areas);
+      setLabels(next.labels);
       setDoc(next.doc);
     }
   };
@@ -512,7 +597,8 @@ export function TemplateMaker({
         regions: current.current.areas,
         headerFrame: currentFrame.header,
         sectionFrame: currentFrame.section,
-        slots,
+        slots: appearanceSlots(draft.settings, draft.freeform?.sourceDesign),
+        previewLabels: current.current.labels,
         drawings: draft.freeform!,
         settings: draft.settings,
         draft,
@@ -522,7 +608,7 @@ export function TemplateMaker({
       const items = saveUserTemplate(value);
       saved.current = true;
       localStorage.removeItem(MAKER_DRAFT_KEY);
-      onSaved(items);
+      onSaved(items, items.find((item) => item.id === value.id)!);
     } catch (err) {
       onNotice(
         err instanceof DOMException && err.name === "QuotaExceededError"
@@ -558,14 +644,17 @@ export function TemplateMaker({
       <fieldset className="maker-scope">
         <legend>绘制区域</legend>
         <div>
-          {(["section", "header"] as const).map((role) => (
+          {(["header", "section"] as const).map((role) => (
             <button
               key={role}
               type="button"
               aria-pressed={scope === role}
-              onClick={() => setScope(role)}
+              onClick={() => {
+                setScope(role);
+                setSelectedRow(undefined);
+              }}
             >
-              {role === "header" ? "个人信息" : "板块标题"}
+              {role === "header" ? "一级标题（表头）" : "二级标题（板块）"}
             </button>
           ))}
         </div>
@@ -595,30 +684,6 @@ export function TemplateMaker({
             />
           </label>
         ))}
-        {(
-          [
-            ["name", "个人信息字号"],
-            ["section", "板块标题字号"],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <NumericInput
-              label={label}
-              min={1}
-              max={100}
-              value={doc.settings.types[key].size}
-              onChange={(size) =>
-                patch({
-                  types: {
-                    ...doc.settings.types,
-                    [key]: { ...doc.settings.types[key], size },
-                  },
-                })
-              }
-            />
-          </label>
-        ))}
       </div>
       {visibleArt.overflowing && (
         <small className="maker-overflow-note" role="status">
@@ -638,10 +703,13 @@ export function TemplateMaker({
             name: next.name,
             id: next.id,
             areas: next.regions,
+            labels: next.labels,
           };
           setId(next.id);
           setName(next.name);
           setScope("section");
+          setSelectedRow(undefined);
+          setLabels(next.labels);
           setAreas(next.regions);
           setDoc(next.doc);
         }}
@@ -649,6 +717,79 @@ export function TemplateMaker({
         <Plus size={14} />
         新建模板
       </button>
+    </section>
+  );
+  const inspector = selectedLine && selectedSlot && (
+    <section
+      className="maker-title-editor"
+      aria-label={slotLabels[selectedSlot] + "样式"}
+    >
+      <h3>{slotLabels[selectedSlot]}样式</h3>
+      <label>
+        示例文字
+        <input
+          aria-label="模板示例文字"
+          maxLength={240}
+          value={selectedLine.text}
+          onChange={(event) => {
+            checkpoint();
+            const key =
+              selectedSlot === "section" ? selectedLine.id : selectedSlot;
+            const next = {
+              ...current.current.labels,
+              [key]: event.target.value,
+            };
+            current.current.labels = next;
+            setLabels(next);
+          }}
+        />
+      </label>
+      <div className="maker-area-controls">
+        {(
+          [
+            ["fontSize", "字号", 1, 150, 0.5],
+            ["lineHeight", "行高", 0.8, 4, 0.1],
+            ["paddingTop", "上方留白", 0, 100, 1],
+            ["paddingBottom", "下方留白", 0, 100, 1],
+          ] as const
+        ).map(([key, label, min, max, step]) => (
+          <label key={key}>
+            {label}
+            <NumericInput
+              label={label}
+              min={min}
+              max={max}
+              step={step}
+              value={
+                slots[selectedSlot][key] ??
+                (key === "paddingTop"
+                  ? doc.settings.types[
+                      selectedLine.kind === "blank" ? "text" : selectedLine.kind
+                    ].before
+                  : key === "paddingBottom"
+                    ? doc.settings.types[
+                        selectedLine.kind === "blank"
+                          ? "text"
+                          : selectedLine.kind
+                      ].after
+                    : 0)
+              }
+              onChange={(n) => patchSlot(selectedSlot, { [key]: n })}
+            />
+          </label>
+        ))}
+        <label>
+          颜色
+          <input
+            type="color"
+            aria-label="标题元素颜色"
+            value={slots[selectedSlot].color || "#000000"}
+            onChange={(event) =>
+              patchSlot(selectedSlot, { color: event.target.value })
+            }
+          />
+        </label>
+      </div>
     </section>
   );
   const toolbar = (
@@ -671,7 +812,6 @@ export function TemplateMaker({
     return (
       <article
         className="resume-paper template-blue has-template-art has-region-template maker-paper"
-        inert
         data-page={page}
         style={{
           ...paperStyle,
@@ -689,27 +829,47 @@ export function TemplateMaker({
           }}
           editing={page === 0}
         />
-        {pages[page].map((piece) => (
-          <div
-            className="paper-row"
-            key={piece.line.id + piece.start}
-            style={sourceFrameStyle(designFor(piece.line))}
-          >
+        {pages[page].map((piece) => {
+          const line = piece.line;
+          const slot = slotsByRow.get(line.id);
+          return (
             <div
-              className={`flow-row row-${piece.line.kind} ${piece.line.kind === "name" || piece.line.text.startsWith("手机") ? "row-header" : ""}`}
-              style={{
-                ...rowStyle(piece.line, doc.settings, piece.continued),
-                ...sourceContentStyle(designFor(piece.line)),
-              }}
-              dangerouslySetInnerHTML={{
-                __html: lineHtml(
-                  piece.line,
-                  piece.line.text.slice(piece.start, piece.end),
-                ),
-              }}
-            />
-          </div>
-        ))}
+              className="paper-row"
+              data-maker-row={slot ? line.id : undefined}
+              data-selected={
+                slot && selectedRow === line.id ? "true" : undefined
+              }
+              key={line.id + piece.start}
+              style={sourceFrameStyle(designFor(line))}
+            >
+              <div
+                className={`flow-row row-${line.kind} ${slot === "name" || slot === "contact" ? "row-header" : ""}`}
+                style={{
+                  ...rowStyle(piece.line, doc.settings, piece.continued),
+                  ...sourceContentStyle(designFor(piece.line)),
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: lineHtml(
+                    piece.line,
+                    piece.line.text.slice(piece.start, piece.end),
+                  ),
+                }}
+              />
+              {slot && (
+                <button
+                  className="maker-title-hit"
+                  type="button"
+                  aria-label={`编辑模板文字：${line.text || slotLabels[slot]}`}
+                  aria-pressed={selectedRow === line.id}
+                  onClick={() => {
+                    pickRow(line.id);
+                    if (!rightOpen) onOpenRight();
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
         <svg
           className="maker-zone-guides"
           width={PAGE.width}
@@ -778,7 +938,12 @@ export function TemplateMaker({
         onNotice={onNotice}
         workshop
         modeTabs={modeTabs}
-        propertiesAddon={controls}
+        propertiesAddon={
+          <>
+            {controls}
+            {inspector}
+          </>
+        }
         toolbarAddon={toolbar}
         renderPaper={renderPaper}
         sourcePageCount={1}
@@ -787,6 +952,12 @@ export function TemplateMaker({
           frames: { header, section },
           pageCount: pages.length,
           onArt: reflectArt,
+          activeRow: selectedRow,
+          onRowPick: (id) => {
+            pickRow(id);
+            if (!rightOpen) onOpenRight();
+          },
+          onElementPick: () => setSelectedRow(undefined),
           onPoint: (x, y) => {
             const hit = zones.find(
               (zone) =>

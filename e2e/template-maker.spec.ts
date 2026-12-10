@@ -209,7 +209,7 @@ test("workshop keeps custom headings visible across pages and applies their art 
   await expect(y).toHaveValue(initialY);
 
   const headerScope = page.getByRole("button", {
-    name: "个人信息",
+    name: "一级标题（表头）",
     exact: true,
   });
   await headerScope.click();

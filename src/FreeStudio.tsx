@@ -1,3 +1,5 @@
+import { lineDesign } from "./templateStyle";
+import type { Line } from "./flow";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type {
@@ -99,7 +101,7 @@ import { SourceInspector } from "./SourceInspector";
 import type { SourceSelection } from "./SourceInspector";
 import type { SourceDesign } from "./freeform";
 import type { LayerSvg } from "./FreeLayers";
-import { blankFreePage, freeText } from "./freeform";
+import { syncFlowPages, blankFreePage, freeText } from "./freeform";
 import type { FreeDocument, FreePage } from "./freeform";
 import type { Resume } from "./flow";
 import "./free-studio.css";
@@ -150,6 +152,9 @@ interface Props {
       y: number,
     ) => { role: TemplateZone["role"]; offsetY: number } | undefined;
     onArt: (art: WorkshopArt, overflowing: boolean) => void;
+    activeRow?: string;
+    onRowPick: (id: string) => void;
+    onElementPick: () => void;
     pageCount: number;
   };
   leftOpen?: boolean;
@@ -173,6 +178,9 @@ interface Props {
   onZoomChange?: (value: number) => void;
   onRestore?: () => void;
   sourcePageCount?: number;
+  initialPage?: number;
+  onPageChange?: (index: number) => void;
+  sourceRows?: readonly Line[][];
   onUndo?: () => void;
   onRedo?: () => void;
   canUndo?: boolean;
@@ -274,6 +282,9 @@ export default function FreeStudio({
   onResizeLeft,
   onNudgeLeft,
   sourcePageCount = 0,
+  initialPage = 0,
+  onPageChange,
+  sourceRows,
   onUndo,
   onRedo,
   canUndo,
@@ -286,7 +297,16 @@ export default function FreeStudio({
   const scene = useRef<Canvas | null>(null),
     model = useRef<FreeDocument>(undefined!),
     activePage = useRef(0);
-  if (!model.current) model.current = cloneData(doc.freeform!);
+  if (!model.current) {
+    model.current = cloneData(doc.freeform!);
+    if (!workshop)
+      model.current = syncFlowPages(
+        model.current,
+        doc.pictures,
+        sourcePageCount,
+      );
+    activePage.current = Math.min(initialPage, model.current.pages.length - 1);
+  }
   const docRef = useRef(doc);
   docRef.current = doc;
   const bindings = useRef(new CanvasBindings());
@@ -348,7 +368,7 @@ export default function FreeStudio({
   const flowBase = doc.freeform?.base === "flow" && !!renderPaper;
   const zoomRef = useRef(0.75),
     toolRef = useRef<"select" | "hand" | "draw">("select");
-  const [pageIndex, setPageIndex] = useState(0),
+  const [pageIndex, setPageIndex] = useState(activePage.current),
     [revision, setRevision] = useState(0),
     [busy, setBusy] = useState(true);
   const [localZoom, setLocalZoom] = useState(0.75);
@@ -460,7 +480,10 @@ export default function FreeStudio({
     if (active) configureCanvasControls(active);
     const selected = (scene.current?.getActiveObjects() || []) as Item[];
     setSelection(selected);
-    if (selected.length) setSourceSelection(null);
+    if (selected.length) {
+      setSourceSelection(null);
+      workshopRef.current?.onElementPick();
+    }
     setRevision((n) => n + 1);
   };
   updateRef.current = reflect;
@@ -474,7 +497,7 @@ export default function FreeStudio({
       if (!workshop && flowBase)
         pendingPictures.current = bindings.current.snapshot(
           c,
-          docRef.current,
+          { ...docRef.current, pictures: pendingPictures.current },
           model.current,
           activePage.current,
         );
@@ -523,6 +546,7 @@ export default function FreeStudio({
     setSourceSelection(null);
     activePage.current = index;
     setPageIndex(index);
+    onPageChange?.(index);
     try {
       const p = model.current.pages[index];
       await c.loadFromJSON(p.canvas, undefined, { signal: controller.signal });
@@ -544,7 +568,7 @@ export default function FreeStudio({
           return;
         await bindings.current.install(
           c,
-          docRef.current,
+          { ...docRef.current, pictures: pendingPictures.current },
           model.current,
           index,
           host.current?.querySelector(".free-source-paper > .resume-paper") ||
@@ -1082,8 +1106,10 @@ export default function FreeStudio({
       ? cloneData(page)
       : { ...blankFreePage(), width: page.width, height: page.height };
     next.id = crypto.randomUUID();
-    model.current.pages.splice(pageIndex + 1, 0, next);
-    await loadPage(pageIndex + 1);
+    next.keepBlank = true;
+    const destination = flowBase ? model.current.pages.length : pageIndex + 1;
+    model.current.pages.splice(destination, 0, next);
+    await loadPage(destination);
     commit();
   };
   const moveToPage = (index: number) => {
@@ -1172,8 +1198,14 @@ export default function FreeStudio({
   };
   const setSourceDesign = (patch: Partial<SourceDesign>, frame = false) => {
     if (!sourceSelection) return;
-    const id = sourceSelection.id,
-      current = model.current.sourceDesign?.[id] || {};
+    const id = sourceSelection.id;
+    const data = model.current;
+    const template = docRef.current.templateStyle;
+    const scope = template?.regions ? template.id : undefined;
+    const styles = scope
+      ? data.templateSourceDesign?.[scope]
+      : data.sourceDesign;
+    const current = styles?.[id] || {};
     let design: SourceDesign;
     if (sourceSelection.tag !== undefined && !frame)
       design = {
@@ -1187,12 +1219,20 @@ export default function FreeStudio({
         },
       };
     else design = { ...current, ...patch };
-    model.current.sourceDesign = {
-      ...model.current.sourceDesign,
-      [id]: design,
-    };
+    const next = { ...styles, [id]: design };
+    if (scope)
+      data.templateSourceDesign = {
+        ...data.templateSourceDesign,
+        [scope]: next,
+      };
+    else data.sourceDesign = next;
     commit();
   };
+  const selectedSourceLine =
+    sourceSelection && doc.lines.find((line) => line.id === sourceSelection.id);
+  const selectedSourceDesign = selectedSourceLine
+    ? lineDesign({ ...doc, freeform: model.current }, selectedSourceLine)
+    : {};
   const print = async () => {
     if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
@@ -1440,6 +1480,27 @@ export default function FreeStudio({
         const { x, y } = c.getScenePoint(e);
         const hit = workshopRef.current?.onPoint(x, y);
         if (tool === "draw") strokePlacement = hit;
+        if (tool === "select") {
+          const point = "clientX" in e ? e : e.changedTouches[0];
+          if (!point) return;
+          const row = [
+            ...(host.current?.querySelectorAll<HTMLElement>(
+              "[data-maker-row]",
+            ) || []),
+          ].find((element) => {
+            const box = element.getBoundingClientRect();
+            return (
+              point.clientX >= box.left &&
+              point.clientX <= box.right &&
+              point.clientY >= box.top &&
+              point.clientY <= box.bottom
+            );
+          });
+          if (row?.dataset.makerRow) {
+            workshopRef.current?.onRowPick(row.dataset.makerRow);
+            setMobilePanel("properties");
+          } else workshopRef.current?.onElementPick();
+        }
       });
     }
     c.on("object:moving", ({ target }) => {
@@ -1493,7 +1554,7 @@ export default function FreeStudio({
           el.style.display = "none";
         });
     });
-    void loadPage(0);
+    void loadPage(activePage.current);
     return () => {
       commitRef.current();
       alive.current = false;
@@ -1519,8 +1580,21 @@ export default function FreeStudio({
     emittedPictures.current = doc.pictures;
     pendingPictures.current = doc.pictures;
     model.current = cloneData(doc.freeform);
+    if (!workshop)
+      model.current = syncFlowPages(
+        model.current,
+        doc.pictures,
+        sourcePageCount,
+      );
     void loadPage(Math.min(activePage.current, model.current.pages.length - 1));
   }, [doc.freeform, doc.pictures]);
+  const activeWorkshopRow = workshopPreview?.activeRow;
+  useEffect(() => {
+    if (!activeWorkshopRow) return;
+    scene.current?.discardActiveObject();
+    scene.current?.requestRenderAll();
+    setMobilePanel("properties");
+  }, [activeWorkshopRow]);
   const headerZone = workshopPreview?.frames.header;
   const sectionZone = workshopPreview?.frames.section;
   useEffect(() => {
@@ -1611,31 +1685,18 @@ export default function FreeStudio({
     c.requestRenderAll();
   }, [zoom, page.width, page.height]);
   useEffect(() => {
-    if (!flowBase) return;
-    const data = model.current,
-      previous = data.pages.length,
-      size = data.pages[0],
-      needed = Math.min(20, sourcePageCount);
-    while (data.pages.length < needed)
-      data.pages.push({
-        ...blankFreePage(),
-        width: size.width,
-        height: size.height,
-        background: size.background,
-      });
-    while (
-      data.pages.length > Math.max(1, needed) &&
-      !data.pages.at(-1)!.canvas.objects.length &&
-      !docRef.current.pictures.some((p) => p.page === data.pages.length - 1) &&
-      !Object.values(data.templateArt || {}).some(
-        (pages) => pages[data.pages.length - 1]?.length,
-      )
-    )
-      data.pages.pop();
-    if (previous !== data.pages.length) {
-      commit();
-      if (activePage.current >= data.pages.length)
-        void loadPage(data.pages.length - 1);
+    if (!flowBase || workshop) return;
+    const before = model.current;
+    const next = syncFlowPages(
+      before,
+      docRef.current.pictures,
+      sourcePageCount,
+    );
+    if (next !== before) {
+      model.current = next;
+      if (activePage.current >= next.pages.length)
+        void loadPage(next.pages.length - 1);
+      else setRevision((value) => value + 1);
     }
     if (sourcePageCount > 20)
       onNotice?.(
@@ -2122,6 +2183,67 @@ export default function FreeStudio({
                       </div>
                     ))}
                 </div>
+                {!!sourceRows?.some((rows) => rows.length) && (
+                  <div className="free-template-list free-source-list">
+                    <h3>板块标题</h3>
+                    <div className="free-object-list">
+                      {sourceRows
+                        .slice(0, model.current.pages.length)
+                        .flatMap((rows, index) =>
+                          rows.map((row) => {
+                            const label = row.text.trim() || "未命名板块";
+                            return (
+                              <div
+                                key={row.id}
+                                className={
+                                  sourceSelection?.id === row.id
+                                    ? "selected"
+                                    : ""
+                                }
+                              >
+                                <button
+                                  className="free-source-row"
+                                  type="button"
+                                  aria-label={label}
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    if (index !== activePage.current) {
+                                      commit();
+                                      await loadPage(index);
+                                    }
+                                    if (
+                                      activePage.current !== index ||
+                                      loading.current
+                                    )
+                                      return;
+                                    const target =
+                                      host.current?.querySelector<HTMLElement>(
+                                        `[data-line="${CSS.escape(row.id)}"]`,
+                                      );
+                                    if (!target) return;
+                                    scene.current?.discardActiveObject();
+                                    scene.current?.requestRenderAll();
+                                    setSourceSelection({ id: row.id, target });
+                                    target.scrollIntoView({
+                                      block: "nearest",
+                                      inline: "nearest",
+                                    });
+                                    setMobilePanel("properties");
+                                  }}
+                                >
+                                  <Type size={14} />
+                                  <span>{label}</span>
+                                  {model.current.pages.length > 1 && (
+                                    <small>第 {index + 1} 页</small>
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          }),
+                        )}
+                    </div>
+                  </div>
+                )}
                 {objects.some(
                   (o) => bindings.current.get(o)?.kind === "template",
                 ) && (
@@ -2378,10 +2500,31 @@ export default function FreeStudio({
             className="free-page-frame"
             style={{ width: page.width * zoom, height: page.height * zoom }}
           >
-            <span className="free-page-label">
-              第 {pageIndex + 1} 页 / 共{" "}
-              {workshopPreview?.pageCount || model.current.pages.length} 页
-            </span>
+            {!workshop && model.current.pages.length > 1 ? (
+              <label className="free-page-label free-page-jump">
+                <select
+                  aria-label="跳转到自由页"
+                  value={pageIndex}
+                  disabled={busy}
+                  onChange={(event) => {
+                    commit();
+                    void loadPage(Number(event.target.value));
+                  }}
+                >
+                  {model.current.pages.map((p, i) => (
+                    <option key={p.id} value={i}>
+                      第 {i + 1} 页
+                    </option>
+                  ))}
+                </select>
+                <span>共 {model.current.pages.length} 页</span>
+              </label>
+            ) : (
+              <span className="free-page-label">
+                第 {pageIndex + 1} 页 / 共{" "}
+                {workshopPreview?.pageCount || model.current.pages.length} 页
+              </span>
+            )}
             <div
               className={`free-canvas-host ${grid ? "with-grid" : ""} ${flowBase ? "with-source" : ""}`}
               onPointerDownCapture={(e) => {
@@ -2582,12 +2725,11 @@ export default function FreeStudio({
                 <SourceInspector
                   selection={sourceSelection}
                   container={host.current}
-                  line={doc.lines.find((l) => l.id === sourceSelection.id)}
+                  line={selectedSourceLine || undefined}
                   design={
                     sourceSelection.tag !== undefined
-                      ? model.current.sourceDesign?.[sourceSelection.id]
-                          ?.tags?.[sourceSelection.tag] || {}
-                      : model.current.sourceDesign?.[sourceSelection.id] || {}
+                      ? selectedSourceDesign.tags?.[sourceSelection.tag] || {}
+                      : selectedSourceDesign
                   }
                   onChange={setSourceDesign}
                   onFrame={(patch) => setSourceDesign(patch, true)}
@@ -3465,7 +3607,25 @@ export default function FreeStudio({
                   if (action === "delete-page") {
                     if (flowBase && pageIndex < sourcePageCount)
                       model.current.pages[pageIndex].canvas.objects = [];
-                    else model.current.pages.splice(pageIndex, 1);
+                    else {
+                      const data = model.current;
+                      data.pages.splice(pageIndex, 1);
+                      for (const pages of Object.values(data.templateArt || {}))
+                        pages.splice(pageIndex, 1);
+                      for (const rows of Object.values(
+                        data.templateArtRows || {},
+                      ))
+                        rows.splice(pageIndex, 1);
+                      if (flowBase)
+                        pendingPictures.current =
+                          pendingPictures.current.flatMap((picture) =>
+                            picture.anchor || picture.page < pageIndex
+                              ? [picture]
+                              : picture.page === pageIndex
+                                ? []
+                                : [{ ...picture, page: picture.page - 1 }],
+                          );
+                    }
                     await loadPage(
                       Math.min(pageIndex, model.current.pages.length - 1),
                     );

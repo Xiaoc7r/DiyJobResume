@@ -9,6 +9,21 @@ export interface UserTemplate extends TemplateStyle {
   settings: Settings;
   draft: Resume;
   updatedAt: number;
+  previewLabels?: Record<string, string>;
+}
+export function readPreviewLabels(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(
+        ([id, value]) =>
+          /^[a-z\d_-]{1,100}$/i.test(id) &&
+          !["__proto__", "constructor", "prototype"].includes(id) &&
+          typeof value === "string",
+      )
+      .slice(0, 200)
+      .map(([id, value]) => [id, (value as string).slice(0, 240)]),
+  );
 }
 export function readUserTemplate(raw: unknown): UserTemplate {
   const style = readTemplateStyle(raw),
@@ -30,6 +45,7 @@ export function readUserTemplate(raw: unknown): UserTemplate {
     settings,
     draft,
     updatedAt: Number(data.updatedAt) || Date.now(),
+    previewLabels: readPreviewLabels(data.previewLabels),
   };
 }
 export function loadUserTemplates(): UserTemplate[] {

@@ -31,18 +31,31 @@ export function templateSlot(lines: Line[], line: Line): TemplateSlot {
       ? "text"
       : line.kind;
 }
-export function lineDesign(doc: Resume, line: Line) {
-  return {
-    ...doc.templateStyle?.slots[templateSlot(doc.lines, line)],
-    ...doc.freeform?.sourceDesign?.[line.id],
-  };
+type DesignDocument = Pick<Resume, "lines" | "settings" | "freeform"> & {
+  templateStyle?: Pick<TemplateStyle, "regions" | "slots"> &
+    Partial<Pick<TemplateStyle, "id">>;
+};
+function composeLineDesign(
+  doc: DesignDocument,
+  slot: TemplateSlot,
+  id: string,
+  frame?: SourceDesign,
+): SourceDesign {
+  const template = doc.templateStyle;
+  const base = doc.freeform?.sourceDesign?.[id];
+  const typography = template?.slots[slot];
+  if (!template?.regions) return { ...typography, ...base };
+  const local = template.id
+    ? doc.freeform?.templateSourceDesign?.[template.id]?.[id]
+    : undefined;
+  return { ...base, ...typography, ...frame, ...local };
 }
-export function lineDesignResolver(
-  doc: Pick<Resume, "lines" | "settings" | "freeform"> & {
-    templateStyle?: Pick<TemplateStyle, "regions" | "slots">;
-  },
-) {
-  const headers = new Set(headerLines(doc.lines).map((line) => line.id));
+export function lineDesign(doc: Resume, line: Line) {
+  return composeLineDesign(doc, templateSlot(doc.lines, line), line.id);
+}
+export function lineDesignResolver(doc: DesignDocument) {
+  const header = headerLines(doc.lines);
+  const headers = new Set(header.map((line) => line.id));
   const designs = new Map<string, SourceDesign>();
   for (const line of doc.lines) {
     const slot =
@@ -57,32 +70,21 @@ export function lineDesignResolver(
       extra.height = area.section;
       extra.minHeight = 0;
     }
-    if (
-      area &&
-      line.kind === "name" &&
-      line.id === doc.lines.find((row) => row.kind === "name")?.id
-    ) {
-      const other = headerLines(doc.lines)
-        .filter((row) => row.id !== line.id)
-        .reduce((sum, row) => {
-          const d = doc.templateStyle?.slots.contact,
-            t = doc.settings.types[row.kind === "blank" ? "text" : row.kind];
-          return (
-            sum +
-            (d?.fontSize || t.size) *
-              (d?.lineHeight || doc.settings.lineHeight) +
-            t.before +
-            t.after
-          );
-        }, 0);
+    if (area && line.kind === "name" && line.id === header[0]?.id) {
+      const other = header.slice(1).reduce((sum, row) => {
+        const d = composeLineDesign(doc, "contact", row.id),
+          t = doc.settings.types[row.kind === "blank" ? "text" : row.kind];
+        return (
+          sum +
+          (d?.fontSize || t.size) * (d?.lineHeight || doc.settings.lineHeight) +
+          (d?.paddingTop ?? t.before) +
+          (d?.paddingBottom ?? t.after)
+        );
+      }, 0);
       extra.height = Math.max(1, area.header - other);
       extra.minHeight = 0;
     }
-    designs.set(line.id, {
-      ...doc.templateStyle?.slots[slot],
-      ...extra,
-      ...doc.freeform?.sourceDesign?.[line.id],
-    });
+    designs.set(line.id, composeLineDesign(doc, slot, line.id, extra));
   }
   return (line: Line) => designs.get(line.id) || {};
 }

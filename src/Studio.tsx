@@ -16,6 +16,7 @@ import {
   Upload,
   X,
   Plus,
+  ArrowUpRight,
   GripVertical,
   Check,
   ChevronDown,
@@ -72,6 +73,7 @@ import { NumberField } from "./NumberField";
 import { exportFilename, printResume } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
+import { flowPaperCount } from "./freeform";
 import { headerLines, lineDesignResolver } from "./templateStyle";
 import { useTemplateArt } from "./templateArt";
 import {
@@ -479,6 +481,7 @@ export default function Studio() {
     [activeId, setActiveId] = useState(boot.library.activeId);
   const docsRef = useRef(docs);
   docsRef.current = docs;
+  const lastFreePages = useRef(new Map<string, number>());
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [doc, setDoc] = useState(
@@ -604,11 +607,27 @@ export default function Studio() {
   const templateArt = useTemplateArt(view.templateStyle);
   const designFor = useMemo(
     () => lineDesignResolver(view),
-    [view.lines, view.templateStyle, view.freeform?.sourceDesign],
+    [
+      view.lines,
+      view.settings,
+      view.templateStyle,
+      view.freeform?.sourceDesign,
+      view.freeform?.templateSourceDesign,
+    ],
   );
   const headerIds = useMemo(
     () => new Set(headerLines(view.lines).map((line) => line.id)),
     [view.lines],
+  );
+  const pageCount = flowPaperCount(view.freeform, view.pictures, pages.length);
+  const sourceRows = useMemo(
+    () =>
+      pages.map((pieces) =>
+        pieces
+          .filter(({ line, start }) => line.kind === "section" && start === 0)
+          .map(({ line }) => line),
+      ),
+    [pages],
   );
   const paperWidth =
     view.freeform?.base === "flow" ? view.freeform.pages[0].width : PAGE.width;
@@ -1111,6 +1130,7 @@ export default function Studio() {
       headerRightInset,
       contactId,
       view.freeform?.sourceDesign,
+      view.freeform?.templateSourceDesign,
     ]);
     const measure = (line: Line, text: string, continued: boolean) =>
       measurements.current.measure(
@@ -1144,6 +1164,7 @@ export default function Studio() {
     paperHeight,
     fontVersion,
     view.freeform?.sourceDesign,
+    view.freeform?.templateSourceDesign,
     headerContactHeight,
     headerLeftInset,
     headerRightInset,
@@ -1890,7 +1911,7 @@ export default function Studio() {
     });
   };
   const previewModule = (name: string, body: string, label: string) => {
-    const next = insertModule(ref.current, name, body);
+    const next = insertModule(ref.current, name, body, name === "自定义板块");
     const addedAt = next.lines.findIndex(
       (l) => !ref.current.lines.some((old) => old.id === l.id),
     );
@@ -1908,7 +1929,7 @@ export default function Studio() {
     const next =
       preview?.key === name + label
         ? preview.doc
-        : insertModule(ref.current, name, body);
+        : insertModule(ref.current, name, body, name === "自定义板块");
     pinnedPreview.current = false;
     setPreview(null);
     previewScroll.current = null;
@@ -1922,19 +1943,51 @@ export default function Studio() {
       setTimeout(() => locate(added.id), 50);
     }
   };
+  const headerFormat = (align: "left" | "center") => {
+    const current = ref.current;
+    const ids = new Set(headerLines(current.lines).map(({ id }) => id));
+    const sourceDesign = current.freeform?.sourceDesign;
+    const shifted =
+      sourceDesign && [...ids].filter((id) => sourceDesign[id]?.dx);
+    const freeform =
+      shifted?.length && current.freeform
+        ? {
+            ...current.freeform,
+            sourceDesign: {
+              ...sourceDesign,
+              ...Object.fromEntries(
+                shifted.map((id) => {
+                  const { dx: _offset, ...other } = sourceDesign![id];
+                  return [id, other];
+                }),
+              ),
+            },
+          }
+        : current.freeform;
+    return {
+      ...current,
+      freeform,
+      settings: { ...current.settings, headerAlign: align },
+      lines: current.lines.map((line) => {
+        if (!ids.has(line.id) || !line.align) return line;
+        const { align: _alignment, ...rest } = line;
+        return rest;
+      }),
+    };
+  };
   const previewHeader = (align: "left" | "center") =>
     beginPreview(
       "header-" + align,
-      { ...doc, settings: { ...doc.settings, headerAlign: align } },
+      headerFormat(align),
       "预览表头" + (align === "left" ? "左对齐" : "居中"),
-      doc.lines.filter((l) => headerIds.has(l.id)).map((l) => l.id),
+      [...headerIds],
     );
   const confirmHeader = (align: "left" | "center") => {
     pinnedPreview.current = false;
     setPreview(null);
     previewScroll.current = null;
     previewReveal.current = false;
-    settings({ headerAlign: align });
+    historyUpdate(headerFormat(align));
   };
   const confirmPreview = () => {
     if (!preview) return;
@@ -2014,12 +2067,13 @@ export default function Studio() {
         }
         return [];
       }
-      return Math.min(p.page, pages.length - 1) === page ? [p] : [];
+      return Math.min(p.page, pageCount - 1) === page ? [p] : [];
     });
     return (
       <article
         className={`resume-paper template-${view.template} ${view.templateStyle ? "has-template-art" : ""} ${view.templateStyle?.regions ? "has-region-template" : ""} ${options.hideDecorations || view.freeform?.templateArt?.[templateKey(view)]?.[page] != null ? "bound-template-art" : ""}`}
         data-page={page}
+        data-header-align={view.settings.headerAlign}
         onMouseLeave={
           mode === "free"
             ? undefined
@@ -2664,12 +2718,17 @@ export default function Studio() {
             editing={editingTemplate}
             modeTabs={renderModeTabs()}
             apiRef={freeApi}
-            onSaved={(items) => {
+            onSaved={(items, template) => {
+              const existed = userTemplates.some(
+                (item) => item.id === template.id,
+              );
               setUserTemplates(items);
+              historyUpdate(applyUserTemplate(ref.current, template));
+              setNotice(`已${existed ? "保存" : "新建"}「${template.name}」`);
               setMode("simple");
               setLibraryOpen(true);
               setTab("templates");
-              setMobile("library");
+              setMobile("preview");
             }}
             onNotice={setNotice}
             zoom={zoom}
@@ -2705,6 +2764,9 @@ export default function Studio() {
             onNotice={setNotice}
             renderPaper={renderPaper}
             sourcePageCount={pages.length}
+            sourceRows={sourceRows}
+            initialPage={lastFreePages.current.get(activeId)}
+            onPageChange={(page) => lastFreePages.current.set(activeId, page)}
             onUndo={undo}
             onRedo={redo}
             canUndo={!!past.length}
@@ -3012,12 +3074,7 @@ export default function Studio() {
             >
               {Array.from(
                 {
-                  length: Math.max(
-                    pages.length,
-                    view.freeform?.base === "flow"
-                      ? view.freeform.pages.length
-                      : 0,
-                  ),
+                  length: pageCount,
                 },
                 (_, page) => (
                   <div
@@ -3044,7 +3101,27 @@ export default function Studio() {
                 >
                   <div className="library-heading">
                     <div className="library-heading-row">
-                      <h2>简历样式</h2>
+                      <div className="library-title">
+                        <h2>简历样式</h2>
+                        <span
+                          className="current-style"
+                          title={
+                            doc.templateStyle?.name || currentTemplate.name
+                          }
+                        >
+                          <i
+                            aria-hidden="true"
+                            style={{
+                              background:
+                                doc.templateStyle?.slots.section?.color ||
+                                doc.settings.accent,
+                            }}
+                          />
+                          <span>
+                            {doc.templateStyle?.name || currentTemplate.name}
+                          </span>
+                        </span>
+                      </div>
                       <button
                         className="icon-button"
                         title="收起样式面板"
@@ -3176,12 +3253,55 @@ export default function Studio() {
                       </>
                     ) : (
                       <>
-                        <div className="current-style">
-                          <span style={{ background: doc.settings.accent }} />
-                          {doc.templateStyle?.name || currentTemplate.name}
-                          <small>所有新增内容沿用这套风格</small>
-                        </div>
                         <section className="module-group">
+                          <h3>第一标题 · 表头格式</h3>
+                          {(
+                            [
+                              [
+                                "center",
+                                "姓名与联系方式居中",
+                                "对称整齐，突出姓名",
+                              ],
+                              [
+                                "left",
+                                "姓名与联系方式左对齐",
+                                "文字共用左边线，方便顺读",
+                              ],
+                            ] as const
+                          ).map(([align, label, description]) => (
+                            <button
+                              key={align}
+                              aria-pressed={
+                                (doc.settings.headerAlign === "template"
+                                  ? "center"
+                                  : doc.settings.headerAlign) === align
+                              }
+                              onMouseEnter={() => previewHeader(align)}
+                              onFocus={() => previewHeader(align)}
+                              onMouseLeave={leavePreview}
+                              onClick={() => {
+                                pinnedPreview.current = false;
+                                previewHeader(align);
+                                pinnedPreview.current = true;
+                                if (window.innerWidth <= 900)
+                                  setMobile("preview");
+                              }}
+                              onDoubleClick={() => confirmHeader(align)}
+                            >
+                              <span>
+                                <strong>{label}</strong>
+                                <small>{description}</small>
+                              </span>
+                              {(doc.settings.headerAlign === "template"
+                                ? "center"
+                                : doc.settings.headerAlign) === align && (
+                                <Check size={15} />
+                              )}
+                            </button>
+                          ))}
+                        </section>
+                        <section className="module-group module-sections">
+                          <h3>第二标题 · 板块格式</h3>
                           <button
                             className="custom-section"
                             onMouseEnter={() =>
@@ -3222,91 +3342,58 @@ export default function Studio() {
                             <Plus size={18} />
                             添加自定义板块
                           </button>
-                          <h3>个人信息 · 表头形式</h3>
-                          <button
-                            onMouseEnter={() => previewHeader("center")}
-                            onFocus={() => previewHeader("center")}
-                            onMouseLeave={leavePreview}
-                            onClick={() => {
-                              pinnedPreview.current = false;
-                              previewHeader("center");
-                              pinnedPreview.current = true;
-                            }}
-                            onDoubleClick={() => confirmHeader("center")}
-                          >
-                            <span>
-                              <strong>姓名与联系方式居中</strong>
-                              <small>保留内容，调整表头排列</small>
-                            </span>
-                            <Check size={15} />
-                          </button>
-                          <button
-                            onMouseEnter={() => previewHeader("left")}
-                            onFocus={() => previewHeader("left")}
-                            onMouseLeave={leavePreview}
-                            onClick={() => {
-                              pinnedPreview.current = false;
-                              previewHeader("left");
-                              pinnedPreview.current = true;
-                            }}
-                            onDoubleClick={() => confirmHeader("left")}
-                          >
-                            <span>
-                              <strong>姓名与联系方式左对齐</strong>
-                              <small>与当前标题风格保持一致</small>
-                            </span>
-                            <Check size={15} />
-                          </button>
+                          {modules.map((module) => (
+                            <section
+                              className="module-variants"
+                              key={module.name}
+                            >
+                              <h4>{module.name}</h4>
+                              {module.variants.map((v) => (
+                                <button
+                                  key={v.name}
+                                  onMouseEnter={() =>
+                                    previewModule(module.name, v.body, v.name)
+                                  }
+                                  onFocus={() =>
+                                    previewModule(module.name, v.body, v.name)
+                                  }
+                                  onMouseLeave={leavePreview}
+                                  onClick={() => {
+                                    pinnedPreview.current = false;
+                                    previewModule(module.name, v.body, v.name);
+                                    pinnedPreview.current = true;
+                                    if (window.innerWidth <= 900)
+                                      setMobile("preview");
+                                  }}
+                                  onDoubleClick={() =>
+                                    confirmModule(module.name, v.body, v.name)
+                                  }
+                                  className={
+                                    preview?.key === module.name + v.name
+                                      ? "previewing"
+                                      : ""
+                                  }
+                                  title="单击固定预览 · 双击加入"
+                                >
+                                  <span>
+                                    <strong>{v.name}</strong>
+                                    {v.description && (
+                                      <small>{v.description}</small>
+                                    )}
+                                  </span>
+                                  <Plus size={16} />
+                                </button>
+                              ))}
+                            </section>
+                          ))}
                         </section>
-                        {modules.map((module) => (
-                          <section className="module-group" key={module.name}>
-                            <h3>{module.name}</h3>
-                            {module.variants.map((v) => (
-                              <button
-                                key={v.name}
-                                onMouseEnter={() =>
-                                  previewModule(module.name, v.body, v.name)
-                                }
-                                onFocus={() =>
-                                  previewModule(module.name, v.body, v.name)
-                                }
-                                onMouseLeave={leavePreview}
-                                onClick={() => {
-                                  pinnedPreview.current = false;
-                                  previewModule(module.name, v.body, v.name);
-                                  pinnedPreview.current = true;
-                                  if (window.innerWidth <= 900)
-                                    setMobile("preview");
-                                }}
-                                onDoubleClick={() =>
-                                  confirmModule(module.name, v.body, v.name)
-                                }
-                                className={
-                                  preview?.key === module.name + v.name
-                                    ? "previewing"
-                                    : ""
-                                }
-                                title="单击固定预览 · 双击加入"
-                              >
-                                <span>
-                                  <strong>{v.name}</strong>
-                                  <small>
-                                    {v.description ||
-                                      (module.name === "专业技能"
-                                        ? "同一风格，不同表达方式"
-                                        : `预览加入「${module.name}」末尾`)}
-                                  </small>
-                                  {v.description && (
-                                    <small className="block-destination">
-                                      悬停看效果 · 单击固定 · 双击加入
-                                    </small>
-                                  )}
-                                </span>
-                                <Plus size={16} />
-                              </button>
-                            ))}
-                          </section>
-                        ))}
+                        <button
+                          className="custom-module module-maker-link"
+                          type="button"
+                          onClick={() => openMaker()}
+                        >
+                          自己设计模板 <ArrowUpRight size={14} />
+                        </button>
                       </>
                     )}
                   </div>
@@ -3442,6 +3529,7 @@ export default function Studio() {
       )}
       <div
         ref={measureRef}
+        data-header-align={view.settings.headerAlign}
         className={`measure-host template-${view.template} ${view.templateStyle ? "has-template-art" : ""} ${view.templateStyle?.regions ? "has-region-template" : ""}`}
         aria-hidden="true"
         style={{

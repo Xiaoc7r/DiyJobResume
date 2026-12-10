@@ -71,6 +71,7 @@ export class CanvasBindings {
   private bindings = new WeakMap<FabricObject, Binding>();
   private pictureIds = new Set<string>();
   private templateOriginal = "[]";
+  private templateRows: string[] = [];
   private generation = 0;
   private pending?: AbortController;
   get(object: FabricObject) {
@@ -156,13 +157,45 @@ export class CanvasBindings {
         if (failure?.status === "rejected") throw failure.reason;
         nextPictureIds = ids;
       }
-      const override = data.templateArt?.[templateKey(doc)]?.[index];
+      const key = templateKey(doc);
+      const override = data.templateArt?.[key]?.[index];
+      const rows = root
+        ? Array.from(
+            root.querySelectorAll<HTMLElement>(
+              ".paper-row[data-line][data-start='0']:has(.row-section)",
+            ),
+            (row) => row.dataset.line!,
+          )
+        : [];
+      const previousRows = data.templateArtRows?.[key]?.[index];
+      const baseline = new Set(previousRows ?? []);
+      const uncovered = new Set(rows.filter((id) => !baseline.has(id)));
       const paint =
-        override != null
-          ? await util.enlivenObjects<FabricObject>(override, {
+        override == null
+          ? await capturePaint(doc, index, root)
+          : await util.enlivenObjects<FabricObject>(override, {
               signal: controller.signal,
-            })
-          : await capturePaint(doc, index, root);
+            });
+      if (
+        override != null &&
+        uncovered.size &&
+        (previousRows || override.length)
+      ) {
+        const generated = await capturePaint(doc, index, root);
+        const existingIds = new Set(override.map((item) => item.id));
+        for (const object of generated) {
+          const owner = object.get("templateLine");
+          if (
+            owner &&
+            uncovered.has(owner) &&
+            (previousRows || !existingIds.has(object.get("id")))
+          ) {
+            const id = object.get("id");
+            if (existingIds.has(id)) object.set("id", `${id}_${owner}`);
+            paint.push(object);
+          } else object.dispose();
+        }
+      }
       paint.forEach((object) => {
         object.set({ ...base, plane: "background" });
         created.push({
@@ -194,6 +227,7 @@ export class CanvasBindings {
         item.object.setCoords();
       }
       this.templateOriginal = JSON.stringify(paint.map(json));
+      this.templateRows = rows;
       if (selected && removed.includes(selected)) {
         const next = created.find(
           (item) => item.object.get("id") === selectedId,
@@ -250,6 +284,10 @@ export class CanvasBindings {
       while (pages.length <= index) pages.push(null);
       pages[index] = art;
       data.templateArt = { ...data.templateArt, [key]: pages };
+      const rows = [...(data.templateArtRows?.[key] || [])];
+      while (rows.length <= index) rows.push(null);
+      rows[index] = this.templateRows;
+      data.templateArtRows = { ...data.templateArtRows, [key]: rows };
     }
     const boundPictures = new Map<
       string,
@@ -426,6 +464,8 @@ async function capturePaintNode(
       },
       ...rows.map((row) => ({
         role: "section",
+        owner: row.dataset.line,
+        label: row.querySelector(".ink")?.textContent?.trim() || "板块",
         frame: style.sectionFrame,
         target: relative(row),
       })),
@@ -443,7 +483,13 @@ async function capturePaintNode(
         .map((o) => ({
           ...o,
           id: `paint_${key}_${page}_${count++}`,
-          label: o.label || "模板装饰",
+          ...("owner" in zone && zone.owner
+            ? { templateLine: zone.owner }
+            : {}),
+          label:
+            "label" in zone && zone.label
+              ? `${zone.label} · ${o.label || "模板装饰"}`
+              : o.label || "模板装饰",
           left: zone.target!.x + (Number(o.left || 0) - zone.frame!.x) * sx,
           top: zone.target!.y + (Number(o.top || 0) - zone.frame!.y) * sy,
           scaleX: Number(o.scaleX || 1) * sx,
@@ -482,6 +528,7 @@ async function capturePaintNode(
         ? ["before", "after"]
         : [];
   for (const [i, outer] of rows.entries()) {
+    const start = result.length;
     const row = outer.querySelector<HTMLElement>(".row-section")!,
       ink = row.querySelector<HTMLElement>(".ink")!,
       r = relative(row),
@@ -692,6 +739,9 @@ async function capturePaintNode(
         result.push(group);
       }
     }
+    if (outer.dataset.line)
+      for (const object of result.slice(start))
+        object.set("templateLine", outer.dataset.line);
   }
   return result;
 }

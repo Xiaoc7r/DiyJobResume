@@ -393,14 +393,14 @@
   background: transparent;
   border: 0;
 }
-.free-object-name {
+:is(.free-object-name, .free-source-row) {
   flex: 1;
   min-width: 0;
   justify-content: flex-start;
   text-align: left;
   font-size: 12px;
 }
-.free-object-name span {
+:is(.free-object-name, .free-source-row) span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -802,4 +802,24 @@
 .free-studio .free-source-drag:active {
   background: #85402c;
   box-shadow: 0 0 0 2px #cf886c75;
+}
+
+.free-page-jump {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.free-page-jump select {
+  font-size: inherit;
+  padding: 0 3px;
+  min-height: 20px;
+}
+.free-source-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.free-source-row small {
+  flex: none;
+  color: var(--muted, #6e6358);
 }
