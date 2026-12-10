@@ -10,6 +10,7 @@ FabricObject.customProperties = [
   "link",
   "plane",
   "templateRole",
+  "templateLine",
   "templateBounds",
   "lockMovementX",
   "lockMovementY",

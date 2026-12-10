@@ -209,3 +209,36 @@
   background: #43342d;
   color: #f1c7ae;
 }
+
+.maker-title-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+}
+.maker-preview-page .maker-title-hit {
+  pointer-events: auto;
+}
+.maker-paper [data-selected="true"],
+.maker-title-hit:focus-visible {
+  outline: 1px solid #b87559;
+  outline-offset: -1px;
+}
+.maker-title-editor {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border, #ddd5cc);
+}
+.maker-title-editor > label {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+}
+.maker-title-editor .maker-area-controls {
+  margin-top: 12px;
+}
+.maker-scope button {
+  white-space: normal;
+}

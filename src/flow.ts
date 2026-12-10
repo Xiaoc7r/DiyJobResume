@@ -361,14 +361,17 @@ export const modules: { name: string; variants: ExperienceBlock[] }[] = [
     variants: [
       {
         name: "学校与标签 · 专业另起一行",
+        description: "突出学校标签，专业单独成行",
         body: "### 学校名称 `985` `211` `双一流` | 2021.09 — 2025.06\n**计算机科学与技术 · 本科**",
       },
       {
         name: "学校 · 专业学位 · 时间",
+        description: "三列对齐，学位和时间一眼可读",
         body: "### 学校名称 `985` `211` | 计算机科学与技术（本科） | 2021.09 — 2025.06\n**荣誉：**国家奖学金、大学英语六级（CET-6）、雅思 7.0",
       },
       {
         name: "研究生 · 研究与成果",
+        description: "研究方向和成果各占一行",
         body: "### 学校名称 `双一流` | 软件工程（硕士） | 2025.09 — 2028.06\n**研究方向：**分布式系统、数据处理\n**荣誉：**研究生学业奖学金、优秀研究生",
       },
     ],
@@ -380,14 +383,17 @@ export const modules: { name: string; variants: ExperienceBlock[] }[] = [
     variants: [
       {
         name: "按能力分类",
+        description: "分组呈现技术与协作能力",
         body: "- **编程语言：**熟悉 Java，具备面向对象开发与问题排查能力。\n- **框架工具：**熟悉 Spring Boot、MySQL、Redis。\n- **团队协作：**熟悉 Git 协作、接口联调与技术文档编写。",
       },
       {
         name: "精简要点",
+        description: "适合用短句概括核心能力",
         body: "- 熟悉业务需求分析、功能设计与项目交付。\n- 具备良好的沟通协作能力，能独立跟进任务。",
       },
       {
         name: "技能标签与说明",
+        description: "先列关键词，再补充应用经验",
         body: "`Java` `MySQL` `Redis` `Git`\n熟悉后端开发与数据库应用，具备接口设计、测试及日常运维经验。",
       },
     ],
@@ -397,20 +403,28 @@ export const modules: { name: string; variants: ExperienceBlock[] }[] = [
     variants: [
       {
         name: "奖项 · 时间",
+        description: "两列排列，适合快速扫读",
         body: "### 国家奖学金 | 2024\n### 大学生创新创业大赛 · 省级一等奖 | 2023",
       },
       {
         name: "奖项 · 机构 · 时间",
+        description: "同时展示授奖单位和年份",
         body: "### 优秀毕业生 | 学校名称 | 2025\n### 学业奖学金 | 学校名称 | 2024",
       },
       {
         name: "证书与成绩",
+        description: "方便列出分数或等级",
         body: "### 大学英语六级（CET-6） | 2024\n成绩：560 分\n### 雅思（IELTS） | 2025\n成绩：总分 7.0",
       },
     ],
   },
 ];
-export function insertModule(doc: Resume, name: string, body: string): Resume {
+export function insertModule(
+  doc: Resume,
+  name: string,
+  body: string,
+  alwaysNewSection = false,
+): Resume {
   if (
     name === "工作经历" &&
     !doc.lines.some((l) => l.kind === "section" && l.text === name) &&
@@ -423,7 +437,9 @@ export function insertModule(doc: Resume, name: string, body: string): Resume {
   )
     name = "工作经历";
   const lines = [...doc.lines],
-    start = lines.findIndex((l) => l.kind === "section" && l.text === name);
+    start = alwaysNewSection
+      ? -1
+      : lines.findIndex((l) => l.kind === "section" && l.text === name);
   let pos = lines.length;
   if (start >= 0) {
     const next = lines.findIndex((l, i) => i > start && l.kind === "section");

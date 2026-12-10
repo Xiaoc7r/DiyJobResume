@@ -149,7 +149,7 @@ test("Markdown gutter, dark interface and side-panel bookmarks work in every mod
   await expect(page.locator(".agent-panel")).toBeVisible();
   await page.getByRole("button", { name: "排版助手", exact: true }).click();
   await page.getByRole("tab", { name: "拼接内容", exact: true }).click();
-  await expect(page.locator(".library-scroll button").first()).toHaveText(
+  await expect(page.locator(".module-sections button").first()).toHaveText(
     "添加自定义板块",
   );
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();

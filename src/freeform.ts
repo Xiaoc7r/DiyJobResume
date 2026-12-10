@@ -1,4 +1,4 @@
-import type { Resume } from "./flow";
+import type { Picture, Resume } from "./flow";
 import type { CSSProperties } from "react";
 import { restoreTemplateFontStack } from "./resumeFonts";
 
@@ -17,6 +17,8 @@ export interface SourceDesign {
   borderWidth?: number;
   borderRadius?: number;
   padding?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
   tags?: Record<string, Omit<SourceDesign, "tags">>;
 }
 export const sourceContentStyle = (design?: SourceDesign): CSSProperties => {
@@ -53,15 +55,18 @@ export interface FreePage {
   width: number;
   height: number;
   background: string;
+  keepBlank?: true;
   canvas: { objects: Record<string, unknown>[]; version?: string };
 }
 export interface FreeDocument {
   templateArt?: Record<string, (Record<string, unknown>[] | null)[]>;
+  templateArtRows?: Record<string, (string[] | null)[]>;
   version: 1;
   source: string;
   pages: FreePage[];
   base?: "flow";
   sourceDesign?: Record<string, SourceDesign>;
+  templateSourceDesign?: Record<string, Record<string, SourceDesign>>;
 }
 export const blankFreePage = (): FreePage => ({
   id: crypto.randomUUID(),
@@ -70,6 +75,51 @@ export const blankFreePage = (): FreePage => ({
   background: "#ffffff",
   canvas: { version: "7.4.0", objects: [] },
 });
+
+export function flowPaperCount(
+  freeform: FreeDocument | undefined,
+  pictures: readonly Picture[],
+  sourceCount: number,
+) {
+  if (freeform?.base !== "flow") return Math.max(1, sourceCount);
+  const pages = freeform.pages;
+  const first = pages[0];
+  let count = pages.length;
+  while (count > Math.max(1, sourceCount)) {
+    const page = pages[count - 1];
+    if (
+      page.keepBlank ||
+      page.canvas.objects.length ||
+      page.background !== first.background ||
+      page.width !== first.width ||
+      page.height !== first.height ||
+      pictures.some(
+        (picture) => !picture.anchor && picture.page === count - 1,
+      ) ||
+      Object.values(freeform.templateArt || {}).some(
+        (art) => art[count - 1]?.length,
+      )
+    )
+      break;
+    count--;
+  }
+  return Math.max(1, sourceCount, count);
+}
+
+export function syncFlowPages(
+  freeform: FreeDocument,
+  pictures: readonly Picture[],
+  sourceCount: number,
+) {
+  if (freeform.base !== "flow") return freeform;
+  const count = flowPaperCount(freeform, pictures, Math.min(20, sourceCount));
+  if (count === freeform.pages.length) return freeform;
+  const pages = freeform.pages.slice(0, count);
+  const { width, height, background } = pages[0];
+  while (pages.length < count)
+    pages.push({ ...blankFreePage(), width, height, background });
+  return { ...freeform, pages };
+}
 
 export function sourceFingerprint(doc: Resume) {
   const source = JSON.stringify([
@@ -215,10 +265,10 @@ export function readFreeDocument(raw: unknown): FreeDocument {
     if (typeof page.id !== "string" || seen.has(page.id))
       page.id = crypto.randomUUID();
     seen.add(page.id);
+    if (page.keepBlank !== true) delete page.keepBlank;
     page.canvas.objects.forEach((o) => validate(o, 0));
     page.canvas = { version: "7.4.0", objects: page.canvas.objects };
   }
-  const sourceDesign: Record<string, SourceDesign> = {};
   const normalizeDesign = (raw: unknown, tags = true): SourceDesign => {
     const value =
       raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -234,6 +284,8 @@ export function readFreeDocument(raw: unknown): FreeDocument {
       "borderWidth",
       "borderRadius",
       "padding",
+      "paddingTop",
+      "paddingBottom",
     ]) {
       if (typeof value[key] === "number" && Number.isFinite(value[key]))
         result[key] = Math.max(
@@ -263,10 +315,28 @@ export function readFreeDocument(raw: unknown): FreeDocument {
       );
     return result as SourceDesign;
   };
-  if (data.sourceDesign && typeof data.sourceDesign === "object")
-    for (const [id, design] of Object.entries(data.sourceDesign).slice(0, 2000))
-      if (/^[a-z\d_-]{1,80}$/i.test(id))
-        sourceDesign[id] = normalizeDesign(design);
+  const validKey = (id: string) =>
+    /^[a-z\d_-]{1,80}$/i.test(id) &&
+    !["__proto__", "constructor", "prototype"].includes(id);
+  const readDesignMap = (raw: unknown): Record<string, SourceDesign> =>
+    raw && typeof raw === "object"
+      ? Object.fromEntries(
+          Object.entries(raw)
+            .slice(0, 2000)
+            .filter(([id]) => validKey(id))
+            .map(([id, design]) => [id, normalizeDesign(design)]),
+        )
+      : {};
+  const sourceDesign = readDesignMap(data.sourceDesign);
+  const templateSourceDesign =
+    data.templateSourceDesign && typeof data.templateSourceDesign === "object"
+      ? Object.fromEntries(
+          Object.entries(data.templateSourceDesign)
+            .slice(0, 30)
+            .filter(([id]) => validKey(id))
+            .map(([id, design]) => [id, readDesignMap(design)]),
+        )
+      : {};
   const templateArt: NonNullable<FreeDocument["templateArt"]> = {};
   if (data.templateArt && typeof data.templateArt === "object") {
     for (const [key, pages] of Object.entries(data.templateArt).slice(0, 30)) {
@@ -290,7 +360,45 @@ export function readFreeDocument(raw: unknown): FreeDocument {
     source: typeof data.source === "string" ? data.source : "",
     pages: data.pages,
     ...(Object.keys(templateArt).length ? { templateArt } : {}),
-    ...(data.base === "flow" ? { base: "flow" as const, sourceDesign } : {}),
+    ...(data.templateArtRows &&
+      typeof data.templateArtRows === "object" && {
+        templateArtRows: Object.fromEntries(
+          Object.keys(templateArt).flatMap((key) => {
+            const rows = data.templateArtRows?.[key];
+            return Array.isArray(rows)
+              ? [
+                  [
+                    key,
+                    rows
+                      .slice(0, 20)
+                      .map((rowIds) =>
+                        Array.isArray(rowIds)
+                          ? [
+                              ...new Set(
+                                rowIds.filter(
+                                  (id) =>
+                                    typeof id === "string" &&
+                                    /^[a-z\d_-]{1,80}$/i.test(id),
+                                ),
+                              ),
+                            ].slice(0, 2000)
+                          : null,
+                      ),
+                  ],
+                ]
+              : [];
+          }),
+        ),
+      }),
+    ...(data.base === "flow"
+      ? {
+          base: "flow" as const,
+          sourceDesign,
+          ...(Object.keys(templateSourceDesign).length
+            ? { templateSourceDesign }
+            : {}),
+        }
+      : {}),
   };
 }
 

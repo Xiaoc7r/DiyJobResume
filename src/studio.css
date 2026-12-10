@@ -1052,27 +1052,47 @@ a {
   line-height: 1.8;
   padding: 0 4px;
 }
-.current-style {
-  background: #f0eee9;
-  border-radius: 5px;
-  padding: 12px;
-  font-size: 11px;
+.library-title {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 8px;
-  flex-wrap: wrap;
 }
-.current-style > span {
-  width: 8px;
-  height: 8px;
+.library-title h2 {
+  flex: none;
+}
+.current-style {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted, #6e6358);
+}
+.current-style i {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
+  flex: none;
 }
-.current-style small {
-  color: #a0998c;
-  font-size: 9px;
-  display: block;
-  width: 100%;
-  padding-left: 16px;
+.current-style span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-variants h4 {
+  margin: 18px 0 8px;
+  font-size: 11px;
+}
+.module-maker-link {
+  justify-content: space-between;
+  margin: 12px 0 16px;
+  padding: 9px 12px;
+}
+[data-header-align="left"]
+  :is(.row-header, .row-name, .row-contact):not([data-line-align]) {
+  padding-inline-start: var(--header-left-inset, 0px);
 }
 .module-group h3 {
   font-size: 12px;
@@ -1373,7 +1393,6 @@ a {
     height: 200px;
   }
   .library-note,
-  .current-style,
   .module-group,
   .custom-module {
     width: 100%;

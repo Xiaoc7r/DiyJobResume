@@ -93,7 +93,7 @@ test("free canvas selection is translucent and the detail viewport pans independ
   await expect(coordinate).toHaveValue(x);
 });
 
-test("template workshop has its own loader, inert sample text and an uninterrupted object drag", async ({
+test("template workshop has its own loader, selectable samples and an uninterrupted object drag", async ({
   page,
 }) => {
   let release: () => void = () => {};
@@ -118,7 +118,7 @@ test("template workshop has its own loader, inert sample text and an uninterrupt
   await expect(page.getByRole("button", { name: "保存模板" })).toBeEnabled();
   await page.getByLabel("预览缩放", { exact: true }).fill("100");
   const sample = page.locator(".maker-paper");
-  await expect(sample).toHaveAttribute("inert", "");
+  await expect(sample.locator("[contenteditable=true]")).toHaveCount(0);
   const heading = (await sample.locator(".row-name .ink").boundingBox())!;
   await page.mouse.move(
     heading.x + heading.width / 2,
@@ -132,6 +132,7 @@ test("template workshop has its own loader, inert sample text and an uninterrupt
   );
   await page.mouse.up();
   expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+  await expect(page.getByRole("region", { name: "姓名样式" })).toBeVisible();
   await expect(
     sample.locator(
       ".paper-row.selected, .paper-row.flash-row, [contenteditable=true]",

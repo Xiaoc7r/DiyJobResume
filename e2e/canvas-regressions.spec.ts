@@ -354,3 +354,33 @@ test("uploaded photos and crests share canvas editing, deletion and undo", async
   });
   expect(stored).toEqual({ photos: 0, filters: ["Grayscale"] });
 });
+test("new source sections get fresh decorations alongside existing canvas overrides", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  const md = page.getByRole("textbox", {
+    name: "Markdown 简历内容",
+    exact: true,
+  });
+  const draft = "# 示例姓名\n联系信息\n## 教育背景\n- 学业经历";
+  await md.fill(draft);
+  await page.getByRole("tab", { name: "自由模式", exact: true }).click();
+  await elements(page);
+  const education = page
+    .locator(".free-art-name")
+    .filter({ hasText: "教育背景 · 分隔线" });
+  await education.click();
+  const position = page.getByLabel("元素 Y 位置", { exact: true });
+  await position.fill("180");
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  await md.fill(draft + "\n## 技能证书\n- 等级证书");
+  await page.getByRole("tab", { name: "自由模式", exact: true }).click();
+  await elements(page);
+  const certificate = page
+    .locator(".free-art-name")
+    .filter({ hasText: "技能证书 · 分隔线" });
+  await expect(certificate).toHaveCount(1);
+  await education.click();
+  await expect(position).toHaveValue("180");
+});
