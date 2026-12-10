@@ -1066,8 +1066,8 @@ a {
   align-items: center;
   min-width: 0;
   gap: 5px;
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--muted, #6e6358);
 }
 .current-style i {
@@ -2501,6 +2501,7 @@ a {
   margin: 0;
 }
 .library-heading-row .icon-button {
+  flex: none;
   padding: 4px;
   color: #9b9187;
 }

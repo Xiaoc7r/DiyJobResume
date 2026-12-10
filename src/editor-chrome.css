@@ -159,11 +159,6 @@
   }
 }
 
-.studio .current-style {
-  background: transparent;
-  padding: 0 0 12px;
-}
-
 .studio .source-toolbar {
   --toolbar-field-height: 24px;
   justify-content: center;
