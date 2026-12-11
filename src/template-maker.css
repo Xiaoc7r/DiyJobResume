@@ -192,12 +192,15 @@
 }
 .maker-scope > div {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 .maker-scope button {
-  padding: 5px 6px;
-  font-size: 12px;
+  min-height: 32px;
+  padding: 5px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .maker-scope button[aria-pressed="true"] {
   border-color: #b87559;
@@ -238,7 +241,4 @@
 }
 .maker-title-editor .maker-area-controls {
   margin-top: 12px;
-}
-.maker-scope button {
-  white-space: normal;
 }

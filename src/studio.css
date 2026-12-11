@@ -1062,11 +1062,14 @@ a {
   flex: none;
 }
 .current-style {
+  position: relative;
+  /* The smaller label and its dot sit slightly lower for optical alignment. */
+  inset-block-start: 1px;
   display: inline-flex;
   align-items: center;
   min-width: 0;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--muted, #6e6358);
 }
