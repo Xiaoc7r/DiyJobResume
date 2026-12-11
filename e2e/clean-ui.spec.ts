@@ -236,6 +236,18 @@ test("free mode has no footer and all page and export actions remain on the righ
   await right.getByRole("button", { name: "新增自由页", exact: true }).click();
   await expect(right.getByLabel("当前自由页")).toHaveValue("1");
   await right.getByLabel("当前自由页").selectOption("0");
-  await expect(page.locator(".free-page-label")).toContainText("第 1 页");
+  const pagination = page.getByRole("navigation", { name: "画布翻页" });
+  await expect(pagination).toContainText("第 1 页");
+  const bar = (await pagination.boundingBox())!;
+  const paper = (await page.locator(".free-canvas-host").boundingBox())!;
+  expect(paper.y).toBeGreaterThan(bar.y + bar.height);
+  const heading = (await right
+    .getByRole("heading", { name: "页面操作" })
+    .boundingBox())!;
+  const selector = (await right.getByLabel("当前自由页").boundingBox())!;
+  expect(selector.x).toBeGreaterThan(heading.x + heading.width);
+  expect(
+    Math.abs(heading.y + heading.height / 2 - selector.y - selector.height / 2),
+  ).toBeLessThan(1);
   await page.screenshot({ path: "../clean-free-sidebar.png" });
 });

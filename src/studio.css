@@ -1084,11 +1084,23 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.module-variants h4 {
-  margin: 18px 0 8px;
-  font-size: 11px;
+.library-scroll.module-library {
+  display: block;
+  padding-block-start: 12px;
 }
-.module-maker-link {
+.module-sections {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid light-dark(#ded8cf, #45443e);
+}
+.module-variants {
+  margin-top: 14px;
+}
+.module-variants h4 {
+  margin: 0 0 7px;
+  font-size: 12px;
+}
+.custom-module.module-maker-link {
   justify-content: space-between;
   margin: 12px 0 16px;
   padding: 9px 12px;
@@ -1098,18 +1110,26 @@ a {
   padding-inline-start: var(--header-left-inset, 0px);
 }
 .module-group h3 {
-  font-size: 12px;
-  font-weight: 600;
-  margin: 22px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 9px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.module-group h3 svg {
+  color: light-dark(#8f553e, #d6a483);
 }
 .module-group button {
   width: 100%;
   text-align: left;
   justify-content: space-between;
-  margin-bottom: 8px;
-  padding: 11px 9px;
+  padding: 9px;
   background: white;
   border-color: #e4e0d9;
+}
+.module-group button + button {
+  margin-top: 7px;
 }
 .module-group strong {
   font-weight: 500;
@@ -1118,11 +1138,12 @@ a {
 }
 .module-group small {
   font-size: 9px;
-  color: #a29b90;
+  color: #746b60;
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
 }
 .module-group svg {
+  flex: none;
   color: #a18571;
 }
 .custom-module {
@@ -1399,9 +1420,6 @@ a {
   .module-group,
   .custom-module {
     width: 100%;
-  }
-  .module-group h3 {
-    margin-top: 8px;
   }
   .preview-guidance {
     font-size: 9px;

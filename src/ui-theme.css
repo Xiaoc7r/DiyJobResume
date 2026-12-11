@@ -427,6 +427,7 @@ html[data-theme="dark"] .crest-library-link {
   .studio
   :is(
     .free-toolbar button:not(.color-trigger),
+    .free-page-navigation button,
     .source-toolbar button:not(.color-trigger),
     .zoom-control button,
     .history-buttons button,
@@ -440,6 +441,7 @@ html[data-theme="dark"] .crest-library-link {
   .studio
   :is(
     .free-toolbar button:not(.color-trigger),
+    .free-page-navigation button,
     .source-toolbar button:not(.color-trigger),
     .zoom-control button,
     .header-actions .icon-button

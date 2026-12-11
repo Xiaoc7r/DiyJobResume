@@ -1,34 +1,34 @@
 /* Shared editor chrome: mode changes keep the same toolbar and paper origin. */
-.studio {
+:root {
   --scroll-thumb: #c7c0b8;
   --scroll-hover: #a49a8f;
 }
-[data-theme="dark"] .studio {
+:root[data-theme="dark"] {
   --scroll-thumb: #625f58;
   --scroll-hover: #817a6e;
 }
 .studio,
 .studio *,
-.studio .free-side-scroll {
+.resume-font-menu {
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
 }
-.studio ::-webkit-scrollbar {
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-.studio ::-webkit-scrollbar-track,
-.studio ::-webkit-scrollbar-corner {
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar-track,
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar-corner {
   background: transparent;
 }
-.studio ::-webkit-scrollbar-thumb {
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar-thumb {
   border-radius: 8px;
   background: var(--scroll-thumb);
 }
-.studio ::-webkit-scrollbar-thumb:hover {
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-hover);
 }
-.studio ::-webkit-scrollbar-button {
+:is(.studio *, .resume-font-menu)::-webkit-scrollbar-button {
   display: none;
 }
 
@@ -236,7 +236,7 @@
   align-items: center;
   gap: 5px;
   height: var(--toolbar-field-height, 29px);
-  width: 106px;
+  width: 124px;
   padding: 2px 7px;
   border: 1px solid light-dark(#dedbd7, #4c4840);
   border-radius: 5px;
@@ -252,31 +252,41 @@
   white-space: nowrap;
   text-align: left;
 }
+.studio .resume-font-control > button[aria-expanded="true"] {
+  border-radius: 0;
+}
 .resume-font-menu {
   position: fixed;
   z-index: 200;
-  overflow: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: 4px;
+  padding: 3px 2px;
   border: 1px solid light-dark(#ded8d0, #49463d);
-  border-radius: 8px;
   background: light-dark(#fffdfa, #2b2925);
   color: light-dark(#3e3832, #e1dcd4);
-  box-shadow: 0 8px 24px #0002;
+  box-shadow: 0 4px 12px #0002;
   font:
-    13px/1.4 system-ui,
+    12px/18px system-ui,
     sans-serif;
 }
 .resume-font-menu [role="option"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  min-height: 29px;
-  padding: 4px 7px;
-  border-radius: 4px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 5px;
   cursor: pointer;
   touch-action: pan-y;
+}
+.resume-font-menu [role="option"] span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resume-font-menu [role="option"] svg {
+  flex: none;
 }
 .resume-font-menu [role="option"].is-active {
   background: light-dark(#f1e8e0, #40362e);

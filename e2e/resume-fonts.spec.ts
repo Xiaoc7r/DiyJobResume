@@ -199,7 +199,23 @@ test("reopening the font menu during a load keeps it open and keyboard operable"
     await chooseFont(page, picker, "pingfang");
     await expect(picker).toHaveAttribute("aria-busy", "true");
     await picker.click();
-    await expect(page.getByRole("listbox", { name: "简历字体" })).toBeVisible();
+    const menu = page.getByRole("listbox", { name: "简历字体" });
+    await expect(menu).toBeVisible();
+    const anchor = (await picker.boundingBox())!;
+    const popup = (await menu.boundingBox())!;
+    expect(Math.abs(anchor.x - popup.x)).toBeLessThan(1);
+    expect(Math.abs(anchor.width - popup.width)).toBeLessThan(1);
+    expect(Math.abs(anchor.y + anchor.height - popup.y)).toBeLessThan(1);
+    const rows = await menu
+      .getByRole("option")
+      .locator("span")
+      .evaluateAll((labels) =>
+        labels.map((label) => ({
+          fits: label.scrollWidth <= label.clientWidth,
+          wraps: getComputedStyle(label).whiteSpace !== "nowrap",
+        })),
+      );
+    expect(rows.every((row) => row.fits && !row.wraps)).toBe(true);
     release();
     await expect(picker).toHaveText(resumeFonts.pingfang.label);
     await expect(picker).toHaveAttribute("aria-expanded", "true");

@@ -29,6 +29,8 @@ import {
   Copy,
   Trash2,
   SunMoon,
+  PanelTop,
+  List,
 } from "lucide-react";
 import {
   PAGE,
@@ -3152,7 +3154,13 @@ export default function Studio() {
                       拼接内容
                     </button>
                   </div>
-                  <div className="library-scroll">
+                  <div
+                    className={
+                      tab === "modules"
+                        ? "library-scroll module-library"
+                        : "library-scroll"
+                    }
+                  >
                     {tab === "templates" ? (
                       <>
                         {userTemplates.map((template) => (
@@ -3254,7 +3262,10 @@ export default function Studio() {
                     ) : (
                       <>
                         <section className="module-group">
-                          <h3>第一标题 · 表头格式</h3>
+                          <h3>
+                            <PanelTop size={15} aria-hidden="true" />
+                            第一标题 · 表头
+                          </h3>
                           {(
                             [
                               [
@@ -3301,7 +3312,10 @@ export default function Studio() {
                           ))}
                         </section>
                         <section className="module-group module-sections">
-                          <h3>第二标题 · 板块格式</h3>
+                          <h3>
+                            <List size={15} aria-hidden="true" />
+                            第二标题 · 板块
+                          </h3>
                           <button
                             className="custom-section"
                             onMouseEnter={() =>

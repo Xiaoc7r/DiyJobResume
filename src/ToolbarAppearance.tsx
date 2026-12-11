@@ -126,20 +126,16 @@ export function ResumeFontSelect({
   function place() {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = Math.min(Math.max(rect.width, 162), window.innerWidth - 16);
-    const below = window.innerHeight - rect.bottom - 12;
-    const above = rect.top - 12;
+    const below = window.innerHeight - rect.bottom - 8;
+    const above = rect.top - 8;
     const up = below < 200 && above > below;
     setPosition({
-      width,
-      left: Math.max(
-        8,
-        Math.min(rect.right - width, window.innerWidth - width - 8),
-      ),
+      width: rect.width,
+      left: rect.left,
       ...(up
-        ? { bottom: window.innerHeight - rect.top + 5 }
-        : { top: rect.bottom + 5 }),
-      maxHeight: Math.min(330, Math.max(64, up ? above : below)),
+        ? { bottom: window.innerHeight - rect.top }
+        : { top: rect.bottom }),
+      maxHeight: Math.min(288, up ? above : below),
     });
   }
   function openMenu() {
@@ -150,6 +146,21 @@ export function ResumeFontSelect({
     setPosition(null);
     const font = options[index];
     if (font) void selectFont(font);
+  }
+
+  function revealOption(option: HTMLElement | null) {
+    const list = menu.current;
+    if (!list || !option) return;
+    const row = option.getBoundingClientRect();
+    const top = list.getBoundingClientRect().top + list.clientTop;
+    const bottom = top + list.clientHeight;
+    if (row.top < top) list.scrollTop += row.top - top;
+    else if (row.bottom > bottom) list.scrollTop += row.bottom - bottom;
+  }
+
+  function moveActive(font: Settings["font"]) {
+    setActiveFont(font);
+    revealOption(document.getElementById(optionId(options.indexOf(font))));
   }
 
   useEffect(() => {
@@ -180,11 +191,8 @@ export function ResumeFontSelect({
   }, [open]);
 
   useLayoutEffect(() => {
-    if (open)
-      document
-        .getElementById(optionId(activeIndex))
-        ?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, id, open]);
+    if (open) revealOption(menu.current?.querySelector(".is-active") ?? null);
+  }, [open]);
 
   return (
     <span className="resume-font-control">
@@ -211,7 +219,7 @@ export function ResumeFontSelect({
             event.preventDefault();
             if (!open) openMenu();
             else
-              setActiveFont(
+              moveActive(
                 options[
                   Math.max(
                     0,
@@ -224,9 +232,7 @@ export function ResumeFontSelect({
               );
           } else if (open && (event.key === "Home" || event.key === "End")) {
             event.preventDefault();
-            setActiveFont(
-              options[event.key === "Home" ? 0 : options.length - 1],
-            );
+            moveActive(options[event.key === "Home" ? 0 : options.length - 1]);
           } else if (open && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
             pick(activeIndex);
@@ -253,13 +259,17 @@ export function ResumeFontSelect({
                 role="option"
                 aria-selected={font === value}
                 className={index === activeIndex ? "is-active" : undefined}
-                onPointerMove={() => setActiveFont(font)}
+                onPointerMove={(event) => {
+                  if (event.pointerType === "mouse") setActiveFont(font);
+                }}
                 onPointerDown={(event) => {
                   if (event.pointerType === "mouse") event.preventDefault();
                 }}
                 onClick={() => pick(index)}
               >
-                <span>{resumeFonts[font].label}</span>
+                <span title={resumeFonts[font].label}>
+                  {resumeFonts[font].label}
+                </span>
                 {font === value && <Check size={13} aria-hidden="true" />}
               </div>
             ))}

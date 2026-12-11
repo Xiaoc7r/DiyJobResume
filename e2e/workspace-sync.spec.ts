@@ -42,7 +42,7 @@ test("custom headings follow source edits and generated pages shrink without del
   await expect(papers.nth(1)).toBeVisible();
   const last = (await papers.count()) - 1;
   await mode(page, "自由模式").click();
-  const jump = page.getByLabel("跳转到自由页", { exact: true });
+  const jump = page.getByLabel("当前自由页", { exact: true });
   await jump.selectOption(String(last));
   await page.getByRole("button", { name: /^画布元素/ }).click();
   await expect(button(page, "开源项目")).toBeVisible();
@@ -66,7 +66,8 @@ test("custom headings follow source edits and generated pages shrink without del
   await page.reload();
   await expect(papers).toHaveCount(2);
   await mode(page, "自由模式").click();
-  await page.getByLabel("跳转到自由页", { exact: true }).selectOption("1");
+  await button(page, "下一页").click();
+  await expect(jump).toHaveValue("1");
   await button(page, "删除本页").click();
   await button(page, "确认删除").click();
   await mode(page, "Markdown").click();
@@ -79,10 +80,10 @@ test("the header format aligns both left edges and workshop text styles apply on
   await page.goto("/");
   await mode(page, "拼接内容").click();
   await expect(
-    page.getByRole("heading", { name: "第一标题 · 表头格式" }),
+    page.getByRole("heading", { name: "第一标题 · 表头" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "第二标题 · 板块格式" }),
+    page.getByRole("heading", { name: "第二标题 · 板块" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /姓名与联系方式左对齐/ }).dblclick();
   await expect

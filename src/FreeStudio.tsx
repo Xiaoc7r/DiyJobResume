@@ -49,6 +49,8 @@ import {
   EyeOff,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   Undo2,
   Redo2,
@@ -413,6 +415,7 @@ export default function FreeStudio({
     [tableCols, setTableCols] = useState(2);
   const [selection, setSelection] = useState<Item[]>([]);
   const page = model.current.pages[pageIndex] || model.current.pages[0];
+  const pageCount = model.current.pages.length;
   const one = selection.length === 1 ? selection[0] : undefined,
     text = isText(one) ? one : undefined;
   const selectedTextStyle =
@@ -594,6 +597,18 @@ export default function FreeStudio({
         }
       }
     }
+  };
+  const jumpToPage = (index: number) => {
+    if (
+      loading.current ||
+      index === activePage.current ||
+      index < 0 ||
+      index >= model.current.pages.length
+    )
+      return;
+    commit();
+    if (scroll.current) scroll.current.scrollTop = 0;
+    void loadPage(index);
   };
   const travel = async (direction: number) => {
     if (loading.current) return;
@@ -2183,6 +2198,47 @@ export default function FreeStudio({
                       </div>
                     ))}
                 </div>
+                {objects.some(
+                  (o) => bindings.current.get(o)?.kind === "template",
+                ) && (
+                  <div className="free-template-list">
+                    <h3>模板装饰</h3>
+                    <div className="free-object-list">
+                      {objects
+                        .filter(
+                          (o) => bindings.current.get(o)?.kind === "template",
+                        )
+                        .map((o, i) => (
+                          <div
+                            key={o.id || i}
+                            className={selection.includes(o) ? "selected" : ""}
+                          >
+                            <button
+                              className="free-art-name"
+                              onClick={() => selectObject(o)}
+                            >
+                              <Shapes size={14} />
+                              <span>{o.label || "模板装饰"}</span>
+                            </button>
+                            <Tool
+                              name={o.visible ? "隐藏模板元素" : "显示模板元素"}
+                              onClick={() =>
+                                withScene(() => {
+                                  o.visible = !o.visible;
+                                })
+                              }
+                            >
+                              {o.visible ? (
+                                <Eye size={13} />
+                              ) : (
+                                <EyeOff size={13} />
+                              )}
+                            </Tool>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
                 {!!sourceRows?.some((rows) => rows.length) && (
                   <div className="free-template-list free-source-list">
                     <h3>板块标题</h3>
@@ -2241,47 +2297,6 @@ export default function FreeStudio({
                             );
                           }),
                         )}
-                    </div>
-                  </div>
-                )}
-                {objects.some(
-                  (o) => bindings.current.get(o)?.kind === "template",
-                ) && (
-                  <div className="free-template-list">
-                    <h3>模板装饰</h3>
-                    <div className="free-object-list">
-                      {objects
-                        .filter(
-                          (o) => bindings.current.get(o)?.kind === "template",
-                        )
-                        .map((o, i) => (
-                          <div
-                            key={o.id || i}
-                            className={selection.includes(o) ? "selected" : ""}
-                          >
-                            <button
-                              className="free-art-name"
-                              onClick={() => selectObject(o)}
-                            >
-                              <Shapes size={14} />
-                              <span>{o.label || "模板装饰"}</span>
-                            </button>
-                            <Tool
-                              name={o.visible ? "隐藏模板元素" : "显示模板元素"}
-                              onClick={() =>
-                                withScene(() => {
-                                  o.visible = !o.visible;
-                                })
-                              }
-                            >
-                              {o.visible ? (
-                                <Eye size={13} />
-                              ) : (
-                                <EyeOff size={13} />
-                              )}
-                            </Tool>
-                          </div>
-                        ))}
                     </div>
                   </div>
                 )}
@@ -2468,6 +2483,27 @@ export default function FreeStudio({
             onDismiss={() => setHelp(false)}
           />
         )}
+        {!workshop && pageCount > 1 && (
+          <nav className="free-page-navigation" aria-label="画布翻页">
+            <Tool
+              name="上一页"
+              disabled={busy || pageIndex === 0}
+              onClick={() => jumpToPage(pageIndex - 1)}
+            >
+              <ChevronLeft size={15} />
+            </Tool>
+            <span aria-live="polite">
+              第 {pageIndex + 1} 页 / 共 {pageCount} 页
+            </span>
+            <Tool
+              name="下一页"
+              disabled={busy || pageIndex === pageCount - 1}
+              onClick={() => jumpToPage(pageIndex + 1)}
+            >
+              <ChevronRight size={15} />
+            </Tool>
+          </nav>
+        )}
         <div
           className="free-canvas-scroll"
           ref={scroll}
@@ -2500,29 +2536,10 @@ export default function FreeStudio({
             className="free-page-frame"
             style={{ width: page.width * zoom, height: page.height * zoom }}
           >
-            {!workshop && model.current.pages.length > 1 ? (
-              <label className="free-page-label free-page-jump">
-                <select
-                  aria-label="跳转到自由页"
-                  value={pageIndex}
-                  disabled={busy}
-                  onChange={(event) => {
-                    commit();
-                    void loadPage(Number(event.target.value));
-                  }}
-                >
-                  {model.current.pages.map((p, i) => (
-                    <option key={p.id} value={i}>
-                      第 {i + 1} 页
-                    </option>
-                  ))}
-                </select>
-                <span>共 {model.current.pages.length} 页</span>
-              </label>
-            ) : (
+            {(workshop || pageCount === 1) && (
               <span className="free-page-label">
                 第 {pageIndex + 1} 页 / 共{" "}
-                {workshopPreview?.pageCount || model.current.pages.length} 页
+                {workshopPreview?.pageCount || pageCount} 页
               </span>
             )}
             <div
@@ -3383,18 +3400,14 @@ export default function FreeStudio({
               {!workshop && (
                 <>
                   <section>
-                    <h3>页面操作</h3>
-                    {model.current.pages.length > 1 && (
-                      <label className="free-page-selector">
-                        <span>当前页</span>
+                    <div className="free-page-actions-heading">
+                      <h3>页面操作</h3>
+                      {pageCount > 1 && (
                         <select
                           aria-label="当前自由页"
                           value={pageIndex}
                           disabled={busy}
-                          onChange={(e) => {
-                            snapshot();
-                            void loadPage(Number(e.target.value));
-                          }}
+                          onChange={(e) => jumpToPage(Number(e.target.value))}
                         >
                           {model.current.pages.map((p, i) => (
                             <option key={p.id} value={i}>
@@ -3402,8 +3415,8 @@ export default function FreeStudio({
                             </option>
                           ))}
                         </select>
-                      </label>
-                    )}
+                      )}
+                    </div>
                     <div className="free-actions-list">
                       <button
                         aria-label="新增自由页"

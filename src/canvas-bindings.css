@@ -29,9 +29,9 @@
   margin-left: 6px;
 }
 .free-template-list {
-  border-top: 1px solid var(--border, #e5e0da);
-  margin-top: 18px;
-  padding-top: 18px;
+  border-top: 1px solid light-dark(#e5e0da, #45443e);
+  margin-top: 12px;
+  padding-top: 12px;
 }
 .free-art-name {
   display: flex;
