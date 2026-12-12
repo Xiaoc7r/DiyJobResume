@@ -60,6 +60,13 @@ npm run dev
 启动后，按照终端提示在浏览器中打开本地地址即可。
 
 
+## 贡献与致谢
+
+感谢为 DiyJobResume 提交代码和反馈问题的朋友。欢迎通过 [Issues](https://github.com/Xiaoc7r/DiyJobResume/issues) 报告问题，或通过 Pull Request 提交改进。
+
+OpenAI Codex 协助改进了字体选择、简历排版和自由画布。[查看项目贡献者](https://github.com/Xiaoc7r/DiyJobResume/graphs/contributors)。
+
+
 ## 使用协议
 
 本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE.md)：非商业用途可免费使用、学习、修改和传播，分发原版或修改版时须保留协议文本或链接及 Required Notice。个人制作、导出、分享和投递自己的求职简历免费，无需商业授权。
