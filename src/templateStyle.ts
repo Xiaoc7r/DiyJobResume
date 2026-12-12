@@ -23,13 +23,12 @@ export function headerLines(lines: Line[]) {
     .slice(start, end < 0 ? lines.length : end)
     .filter((line) => line.kind !== "blank");
 }
-export function templateSlot(lines: Line[], line: Line): TemplateSlot {
-  return line.kind !== "name" &&
-    headerLines(lines).some((row) => row.id === line.id)
+function lineSlot(kind: Kind, inHeader: boolean): TemplateSlot {
+  return kind !== "name" && inHeader
     ? "contact"
-    : line.kind === "blank"
+    : kind === "blank"
       ? "text"
-      : line.kind;
+      : kind;
 }
 type DesignDocument = Pick<Resume, "lines" | "settings" | "freeform"> & {
   templateStyle?: Pick<TemplateStyle, "regions" | "slots"> &
@@ -51,19 +50,15 @@ function composeLineDesign(
   return { ...base, ...typography, ...frame, ...local };
 }
 export function lineDesign(doc: Resume, line: Line) {
-  return composeLineDesign(doc, templateSlot(doc.lines, line), line.id);
+  const inHeader = headerLines(doc.lines).some((row) => row.id === line.id);
+  return composeLineDesign(doc, lineSlot(line.kind, inHeader), line.id);
 }
 export function lineDesignResolver(doc: DesignDocument) {
   const header = headerLines(doc.lines);
   const headers = new Set(header.map((line) => line.id));
   const designs = new Map<string, SourceDesign>();
   for (const line of doc.lines) {
-    const slot =
-      line.kind !== "name" && headers.has(line.id)
-        ? "contact"
-        : line.kind === "blank"
-          ? "text"
-          : line.kind;
+    const slot = lineSlot(line.kind, headers.has(line.id));
     const area = doc.templateStyle?.regions;
     const extra: SourceDesign = {};
     if (area && line.kind === "section") {

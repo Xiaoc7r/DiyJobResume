@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   initialResume,
   parseMarkdown,
@@ -44,6 +44,26 @@ describe("continuous document", () => {
     const pages = paginate(lines, 100, measure);
     expect(pages[1].map((p) => p.line.text)).toEqual(["标题", "正文"]);
   });
+  it("measures each full row once through a long run of headings", () => {
+    const lines = parseMarkdown(
+      [...Array.from({ length: 1000 }, (_, i) => `## 标题 ${i}`), "正文"].join(
+        "\n",
+      ),
+    );
+    const measureRow = vi.fn(() => 20);
+    const pages = paginate(lines, 100, measureRow);
+    expect(measureRow).toHaveBeenCalledTimes(lines.length);
+    expect(pages.flat().map((piece) => piece.line.id)).toEqual(
+      lines.map((line) => line.id),
+    );
+    expect(pages.at(-1)?.map((piece) => piece.line.text)).toEqual([
+      "标题 996",
+      "标题 997",
+      "标题 998",
+      "标题 999",
+      "正文",
+    ]);
+  });
   it("ignores blank lines for page count", () =>
     expect(paginate(parseMarkdown("\n".repeat(100)), 100, measure)).toEqual([
       [],
@@ -59,6 +79,21 @@ describe("continuous document", () => {
     const b = parseMarkdown("# 名字\n联系方式\n## 教育\n学校", a);
     expect(b[2].id).toBe(a[1].id);
     expect(b[3].id).toBe(a[2].id);
+  });
+  it("allocates IDs only for added rows and retains explicit alignment", () => {
+    const previous = parseMarkdown("# 名字\n1. 要点\n## 教育");
+    previous[1].align = "right";
+    const randomUUID = vi.spyOn(crypto, "randomUUID");
+    try {
+      const lines = parseMarkdown("# 名字\n2. 要点\n## 教育\n学校", previous);
+      expect(randomUUID).toHaveBeenCalledTimes(1);
+      expect(lines.slice(0, 3).map((line) => line.id)).toEqual(
+        previous.map((line) => line.id),
+      );
+      expect(lines[1]).toMatchObject({ order: 2, align: "right" });
+    } finally {
+      randomUUID.mockRestore();
+    }
   });
   it("template changes preserve edited content and images", () => {
     const doc = initialResume();

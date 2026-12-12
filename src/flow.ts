@@ -259,27 +259,26 @@ const prefixes: Record<Kind, string> = {
   h5: "##### ",
   h6: "###### ",
 };
+const headingKinds = ["name", "section", "entry", "h4", "h5", "h6"] as const;
+
 export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
   if (source.length > 150000)
     throw new Error("内容过长，请控制在 15 万字以内。");
   const rows = source.replace(/\r\n?/g, "\n").split("\n");
   if (rows.length > 2000)
     throw new Error("内容超过 2000 行，请拆分为不同简历。");
-  const parsed: Line[] = rows.map((row) => {
+  const parsed = rows.map((row): Omit<Line, "id" | "align"> => {
     const m = /^(#{1,6})[ \t](.*)$/.exec(row);
     let kind: Kind = "text",
       text = row;
     if (m) {
-      kind = (["name", "section", "entry", "h4", "h5", "h6"] as Kind[])[
-        m[1].length - 1
-      ];
+      kind = headingKinds[m[1].length - 1];
       text = m[2];
     } else if (/^[-*]\s/.test(row)) {
       kind = "bullet";
       text = row.slice(2);
     } else if (/^\d+[.)]\s/.test(row)) {
       return {
-        id: uid(),
         kind: "ordered",
         text: row.replace(/^\d+[.)]\s+/, ""),
         order: Number(row.match(/^\d+/)![0]),
@@ -288,11 +287,15 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
       kind = "blank";
       text = "";
     }
-    return { id: uid(), kind, text };
+    return { kind, text };
   });
-  const reuseLayout = (next: Line, existing: Line) => {
-    next.id = existing.id;
-    if (existing.align) next.align = existing.align;
+  const result = new Array<Line>(parsed.length);
+  const reuseLayout = (index: number, existing: Line) => {
+    result[index] = {
+      id: existing.id,
+      ...parsed[index],
+      ...(existing.align ? { align: existing.align } : {}),
+    };
   };
   let a = 0;
   while (
@@ -301,7 +304,7 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     parsed[a].kind === previous[a].kind &&
     parsed[a].text === previous[a].text
   ) {
-    reuseLayout(parsed[a], previous[a]);
+    reuseLayout(a, previous[a]);
     a++;
   }
   let b = parsed.length - 1,
@@ -312,12 +315,15 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     parsed[b].kind === previous[c].kind &&
     parsed[b].text === previous[c].text
   ) {
-    reuseLayout(parsed[b], previous[c]);
+    reuseLayout(b, previous[c]);
     b--;
     c--;
   }
-  for (let i = a; i <= Math.min(b, c); i++) reuseLayout(parsed[i], previous[i]);
-  return parsed;
+  for (let i = a; i <= b; i++) {
+    if (i <= c) reuseLayout(i, previous[i]);
+    else result[i] = { id: uid(), ...parsed[i] };
+  }
+  return result;
 }
 export const toMarkdown = (lines: Line[]) =>
   lines
@@ -702,6 +708,10 @@ export interface Piece {
   height: number;
   continued: boolean;
 }
+
+const keepsWithNext = ({ kind }: Line) =>
+  kind === "name" || kind === "section" || kind === "entry";
+
 export function paginate(
   lines: Line[],
   capacity: number,
@@ -716,25 +726,21 @@ export function paginate(
     }
   };
   const live = lines.filter((l) => l.kind !== "blank");
+  const fullHeights: number[] = [];
+  const fullHeight = (index: number) => {
+    const line = live[index];
+    return (fullHeights[index] ??= measure(line, line.text, false));
+  };
   for (let index = 0; index < live.length; index++) {
     const line = live[index];
     let start = 0;
-    const full = measure(line, line.text, false);
-    if (
-      (line.kind === "name" ||
-        line.kind === "section" ||
-        line.kind === "entry") &&
-      live[index + 1]
-    ) {
+    const full = fullHeight(index);
+    if (keepsWithNext(line) && live[index + 1]) {
       let needed = full;
-      for (let j = index + 1; j < live.length; j++) {
-        const nextLine = live[j],
-          height = measure(nextLine, nextLine.text, false);
-        if (
-          nextLine.kind === "section" ||
-          nextLine.kind === "entry" ||
-          nextLine.kind === "name"
-        ) {
+      // Once the group exceeds a page it can no longer be kept together.
+      for (let j = index + 1; j < live.length && needed <= capacity; j++) {
+        const height = fullHeight(j);
+        if (keepsWithNext(live[j])) {
           needed += height;
           continue;
         }

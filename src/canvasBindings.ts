@@ -245,36 +245,34 @@ export class CanvasBindings {
     const serialized = (
       canvas.toObject() as { objects: Record<string, unknown>[] }
     ).objects;
-    // Match by export order, not user-controlled IDs (imports may contain duplicates).
-    const rawByObject = new Map(
-      objects
-        .filter((o) => !o.excludeFromExport)
-        .map((o, i) => [o, serialized[i]]),
-    );
-    // Advanced image edits become native objects atomically; retain the image
-    // exactly once and keep every Fabric property through mode changes/backup.
+    const freeObjects: typeof serialized = [];
+    const art: typeof serialized = [];
+    const boundPictures = new Map<
+      string,
+      { object: FabricObject; binding: Extract<Binding, { kind: "picture" }> }
+    >();
+    let exportedIndex = 0;
+    // Fabric's export order is stable even when an imported ID is duplicated.
     for (const object of objects) {
+      const raw = object.excludeFromExport
+        ? undefined
+        : serialized[exportedIndex++];
       const binding = this.bindings.get(object);
-      if (
-        binding?.kind === "picture" &&
-        binding.appearance !==
-          imageAppearance(rawByObject.get(object) || json(object))
-      )
+      if (binding?.kind === "template") {
+        if (raw) art.push(raw);
+        continue;
+      }
+      if (binding?.kind === "picture") {
+        if (binding.appearance === imageAppearance(raw || json(object))) {
+          boundPictures.set(binding.original.id, { object, binding });
+          continue;
+        }
+        // Preserve advanced picture edits as a native object in the same save.
         this.bindings.delete(object);
+      }
+      if (raw) freeObjects.push(raw);
     }
-    data.pages[index].canvas = {
-      version: "7.4.0",
-      objects: objects.flatMap((o) => {
-        const raw = rawByObject.get(o);
-        return raw && !this.bindings.has(o) ? [raw] : [];
-      }),
-    };
-    const art = objects
-      .filter((o) => this.bindings.get(o)?.kind === "template")
-      .flatMap((o) => {
-        const raw = rawByObject.get(o);
-        return raw ? [raw] : [];
-      });
+    data.pages[index].canvas = { version: "7.4.0", objects: freeObjects };
     const key = templateKey(doc);
     if (
       data.templateArt?.[key]?.[index] != null ||
@@ -288,15 +286,6 @@ export class CanvasBindings {
       while (rows.length <= index) rows.push(null);
       rows[index] = this.templateRows;
       data.templateArtRows = { ...data.templateArtRows, [key]: rows };
-    }
-    const boundPictures = new Map<
-      string,
-      { object: FabricObject; binding: Extract<Binding, { kind: "picture" }> }
-    >();
-    for (const object of objects) {
-      const binding = this.bindings.get(object);
-      if (binding?.kind === "picture")
-        boundPictures.set(binding.original.id, { object, binding });
     }
     const nextPictures = doc.pictures.flatMap((p) => {
       if (!this.pictureIds.has(p.id)) return [p];
