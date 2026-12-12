@@ -311,7 +311,7 @@ export default function FreeStudio({
   }
   const docRef = useRef(doc);
   docRef.current = doc;
-  const bindings = useRef(new CanvasBindings());
+  const [bindings] = useState(() => new CanvasBindings());
   const pendingPictures = useRef(doc.pictures),
     emittedPictures = useRef(doc.pictures);
   const onChangeRef = useRef(onChange);
@@ -336,7 +336,7 @@ export default function FreeStudio({
     } | null>(null);
   const emitted = useRef(doc.freeform);
   const loadAbort = useRef<AbortController | null>(null);
-  const layerCache = useRef(new SceneLayerCache());
+  const [layerCache] = useState(() => new SceneLayerCache());
   const copyRequest = useRef(0);
   const pageTask = () => {
     const controller = loadAbort.current,
@@ -498,7 +498,7 @@ export default function FreeStudio({
       );
     if (c && !loading.current) {
       if (!workshop && flowBase)
-        pendingPictures.current = bindings.current.snapshot(
+        pendingPictures.current = bindings.snapshot(
           c,
           { ...docRef.current, pictures: pendingPictures.current },
           model.current,
@@ -539,10 +539,10 @@ export default function FreeStudio({
     const c = scene.current;
     if (!c) return;
     loadAbort.current?.abort();
-    bindings.current.cancel();
+    bindings.cancel();
     const controller = new AbortController();
     loadAbort.current = controller;
-    layerCache.current.invalidate();
+    layerCache.invalidate();
     loading.current = true;
     setBusy(true);
     c.discardActiveObject();
@@ -569,7 +569,7 @@ export default function FreeStudio({
         await new Promise((resolve) => requestAnimationFrame(resolve));
         if (!alive.current || controller.signal.aborted || scene.current !== c)
           return;
-        await bindings.current.install(
+        await bindings.install(
           c,
           { ...docRef.current, pictures: pendingPictures.current },
           model.current,
@@ -582,7 +582,7 @@ export default function FreeStudio({
       if (!alive.current || controller.signal.aborted || scene.current !== c)
         return;
       c.getObjects().forEach(configureCanvasControls);
-      layerCache.current.invalidate();
+      layerCache.invalidate();
       setSelection([]);
       c.requestRenderAll();
     } catch {
@@ -632,7 +632,7 @@ export default function FreeStudio({
     const c = scene.current;
     if (!c || loading.current) return;
     action(c);
-    layerCache.current.invalidate();
+    layerCache.invalidate();
     c.getObjects().forEach((o) => o.setCoords());
     c.requestRenderAll();
     commit();
@@ -1333,7 +1333,7 @@ export default function FreeStudio({
       enableRetinaScaling: true,
     });
     scene.current = c;
-    const invalidate = () => layerCache.current.invalidate();
+    const invalidate = () => layerCache.invalidate();
     let strokePlacement: ReturnType<
       NonNullable<Props["workshopPreview"]>["onPoint"]
     >;
@@ -1376,7 +1376,7 @@ export default function FreeStudio({
       if (flowBase || detailPreview.current) {
         const p = model.current.pages[activePage.current];
         const previous = renderedLayers.current;
-        const layers = layerCache.current.read(c.getObjects(), p, workshop);
+        const layers = layerCache.read(c.getObjects(), p, workshop);
         renderedLayers.current = layers;
         const setup = workshopRef.current;
         if (setup && layers.workshop && layers !== previous) {
@@ -1576,7 +1576,7 @@ export default function FreeStudio({
       loadAbort.current?.abort();
       clipboard.current.forEach((object) => object.dispose());
       clipboard.current = [];
-      bindings.current.cancel();
+      bindings.cancel();
       clearTimeout(timer.current);
       apiRef.current = null;
       if (scene.current === c) scene.current = null;
@@ -1614,7 +1614,7 @@ export default function FreeStudio({
   const sectionZone = workshopPreview?.frames.section;
   useEffect(() => {
     if (!workshop) return;
-    layerCache.current.invalidate();
+    layerCache.invalidate();
     scene.current?.requestRenderAll();
   }, [
     headerZone?.x,
@@ -1631,7 +1631,7 @@ export default function FreeStudio({
     const frame = requestAnimationFrame(() => {
       const c = scene.current;
       if (!c || loading.current) return;
-      void bindings.current
+      void bindings
         .install(
           c,
           docRef.current,
@@ -1644,7 +1644,7 @@ export default function FreeStudio({
         )
         .then(() => {
           if (alive.current) {
-            layerCache.current.invalidate();
+            layerCache.invalidate();
             c.getObjects().forEach(configureCanvasControls);
             reflect();
             c.requestRenderAll();
@@ -2130,7 +2130,7 @@ export default function FreeStudio({
                 <div className="free-object-list">
                   {[...objects]
                     .reverse()
-                    .filter((o) => bindings.current.get(o)?.kind !== "template")
+                    .filter((o) => bindings.get(o)?.kind !== "template")
                     .map((o, i) => (
                       <div
                         key={o.id || i}
@@ -2148,7 +2148,7 @@ export default function FreeStudio({
                           <span>
                             {o.label ||
                               (isText(o) ? o.text.slice(0, 20) : "元素")}
-                            {(bindings.current.get(o)?.kind === "picture" ||
+                            {(bindings.get(o)?.kind === "picture" ||
                               (o instanceof FabricImage &&
                                 /校徽|证件照/.test(o.get("label") || ""))) && (
                               <small className="free-binding-note">
@@ -2198,16 +2198,12 @@ export default function FreeStudio({
                       </div>
                     ))}
                 </div>
-                {objects.some(
-                  (o) => bindings.current.get(o)?.kind === "template",
-                ) && (
+                {objects.some((o) => bindings.get(o)?.kind === "template") && (
                   <div className="free-template-list">
                     <h3>模板装饰</h3>
                     <div className="free-object-list">
                       {objects
-                        .filter(
-                          (o) => bindings.current.get(o)?.kind === "template",
-                        )
+                        .filter((o) => bindings.get(o)?.kind === "template")
                         .map((o, i) => (
                           <div
                             key={o.id || i}
@@ -3093,11 +3089,11 @@ export default function FreeStudio({
                         >
                           白底
                         </button>
-                        {bindings.current.get(one)?.kind === "picture" && (
+                        {bindings.get(one)?.kind === "picture" && (
                           <button
                             onClick={() =>
                               withScene(() => {
-                                const b = bindings.current.get(one);
+                                const b = bindings.get(one);
                                 if (b?.kind !== "picture") return;
                                 const bg = pictureBackground(
                                   { ...b.original, background: undefined },

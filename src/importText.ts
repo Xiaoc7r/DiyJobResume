@@ -236,7 +236,8 @@ export function reviewStructure(lines: Line[]): Line[] {
       !DATE.test(item.text),
   );
   if (contacts.length) {
-    body = body.filter((item) => !contacts.includes(item));
+    const contactRows = new Set(contacts);
+    body = body.filter((item) => !contactRows.has(item));
     const heads = body[0]?.kind === "name" ? [body[0]] : [];
     body = [...heads, ...contacts, ...body.slice(heads.length)];
   }

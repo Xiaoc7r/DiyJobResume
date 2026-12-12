@@ -1107,7 +1107,7 @@ export default function Studio() {
     };
   }, [fileMenu]);
   const measureNode = useRef<HTMLDivElement | null>(null);
-  const measurements = useRef(rowMeasurements());
+  const [measurements] = useState(() => rowMeasurements());
   const measureHost = () => {
     const host = measureRef.current;
     if (!host) return null;
@@ -1120,7 +1120,7 @@ export default function Studio() {
   useLayoutEffect(() => {
     const node = measureHost();
     if (!node) return;
-    measurements.current.prepare([
+    measurements.prepare([
       node,
       view.settings,
       view.template,
@@ -1135,7 +1135,7 @@ export default function Studio() {
       view.freeform?.templateSourceDesign,
     ]);
     const measure = (line: Line, text: string, continued: boolean) =>
-      measurements.current.measure(
+      measurements.measure(
         node,
         view.settings,
         view.template,

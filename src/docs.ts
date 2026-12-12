@@ -214,28 +214,27 @@ function write(library: DocLibrary) {
   verifiedStorage = localStorage;
   const raw = localStorage.getItem(DOCS_KEY);
   if (raw && raw !== verifiedRaw) {
-    let damaged = false;
+    let remote: DocLibrary | undefined;
     try {
-      const parsed = JSON.parse(raw);
-      damaged =
-        !Array.isArray(parsed.items) ||
-        !parsed.items.length ||
-        parsed.items.some((item: unknown) => !normalizeEntry(item));
+      const parsed = JSON.parse(raw) as DocLibrary | null;
+      if (
+        Array.isArray(parsed?.items) &&
+        parsed.items.length &&
+        parsed.items.every(normalizeEntry)
+      ) {
+        remote = parsed;
+      }
     } catch {
-      damaged = true;
+      // Preserve the original bytes before replacing an unreadable library.
     }
-    if (damaged) {
+    if (!remote) {
       // Never replace a damaged library unless its original bytes are safely backed up.
       const key = localStorage.getItem(RECOVERY_KEY)
         ? `${RECOVERY_KEY}.${uid()}`
         : RECOVERY_KEY;
       localStorage.setItem(key, raw);
     } else if (verifiedRaw) {
-      library = mergeLibraryChanges(
-        JSON.parse(verifiedRaw),
-        library,
-        JSON.parse(raw),
-      );
+      library = mergeLibraryChanges(JSON.parse(verifiedRaw), library, remote);
     }
   } else if (!raw && verifiedRaw) {
     throw new LibraryConflictError();
