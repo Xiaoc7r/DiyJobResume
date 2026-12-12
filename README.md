@@ -64,7 +64,7 @@ npm run dev
 
 感谢为 DiyJobResume 提交代码和反馈问题的朋友。欢迎通过 [Issues](https://github.com/Xiaoc7r/DiyJobResume/issues) 报告问题，或通过 Pull Request 提交改进。
 
-OpenAI Codex 协助改进了字体选择、简历排版和自由画布。[查看项目贡献者](https://github.com/Xiaoc7r/DiyJobResume/graphs/contributors)。
+Claude 曾协助多个 Pull Request，OpenAI Codex 协助改进了字体选择、简历排版和自由画布。[查看项目贡献者](https://github.com/Xiaoc7r/DiyJobResume/graphs/contributors)。
 
 
 ## 使用协议
