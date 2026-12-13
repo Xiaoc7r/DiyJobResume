@@ -14,13 +14,13 @@
 
 ## 🖼️ 效果预览
 
-[![简单编辑，左侧修改内容，右侧预览简历](docs/previews/simple.webp)](https://github.com/user-attachments/assets/df78a9d4-9a1f-4a97-b180-6427298b7b18)
+[![简单编辑，左侧修改内容，右侧预览简历](https://raw.githubusercontent.com/Xiaoc7r/DiyJobResume/main/docs/previews/simple.webp)](https://github.com/user-attachments/assets/df78a9d4-9a1f-4a97-b180-6427298b7b18)
 
-[![Markdown 编辑与间距、字号设置](docs/previews/markdown.webp)](https://github.com/user-attachments/assets/c055aad4-beb2-420f-b51f-28f860582157)
+[![Markdown 编辑与间距、字号设置](https://raw.githubusercontent.com/Xiaoc7r/DiyJobResume/main/docs/previews/markdown.webp)](https://github.com/user-attachments/assets/c055aad4-beb2-420f-b51f-28f860582157)
 
-[![自由模式，拖拽图标和调整简历布局](docs/previews/free.webp)](https://github.com/user-attachments/assets/5347b765-298f-4b39-af45-db8904254801)
+[![自由模式，拖拽图标和调整简历布局](https://raw.githubusercontent.com/Xiaoc7r/DiyJobResume/main/docs/previews/free.webp)](https://github.com/user-attachments/assets/5347b765-298f-4b39-af45-db8904254801)
 
-[![模板制造，设计表头和板块标题](docs/previews/template.webp)](https://github.com/user-attachments/assets/44365a0e-3ded-438f-84eb-3b923d472270)
+[![模板制造，设计表头和板块标题](https://raw.githubusercontent.com/Xiaoc7r/DiyJobResume/main/docs/previews/template.webp)](https://github.com/user-attachments/assets/44365a0e-3ded-438f-84eb-3b923d472270)
 
 
 ## ✨ 项目特色
