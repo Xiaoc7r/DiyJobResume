@@ -62,11 +62,9 @@ npm run dev
 启动后，按照终端提示在浏览器中打开本地地址即可。
 
 
-## 贡献与致谢
+## Star History
 
-感谢为 DiyJobResume 提交代码和反馈问题的朋友。欢迎通过 [Issues](https://github.com/Xiaoc7r/DiyJobResume/issues) 报告问题，或通过 Pull Request 提交改进。
-
-Claude 曾协助多个 Pull Request，OpenAI Codex 协助改进了字体选择、简历排版和自由画布。[查看项目贡献者](https://github.com/Xiaoc7r/DiyJobResume/graphs/contributors)。
+[![DiyJobResume Star History](https://api.star-history.com/svg?repos=Xiaoc7r/DiyJobResume&type=date&legend=top-left)](https://www.star-history.com/#Xiaoc7r/DiyJobResume&type=date)
 
 
 ## 使用协议
