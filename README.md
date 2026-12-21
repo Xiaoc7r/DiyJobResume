@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/diyjobresume.svg" width="96" height="96" alt="DiyJobResume">
+
 # DiyJobResume
 
 一个容易上手，强大且优雅，DIY程度极高的在线简历编辑器。  
