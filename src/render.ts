@@ -14,6 +14,12 @@ export const escapeHtml = (s: string) =>
   );
 const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false });
 markdown.disable("image");
+export function contactLinks(text: string) {
+  if (!/[.@]/.test(text)) return [];
+  // The sample uses a CJK vertical stroke as a separator. Keep offsets intact.
+  const matches = markdown.linkify.match(text.replace(/[丨｜|]/g, " ")) ?? [];
+  return matches.filter(({ url }) => markdown.validateLink(url));
+}
 markdown.validateLink = (href) =>
   /^(https?:\/\/|mailto:)[^\s<>"']+$/i.test(href);
 markdown.inline.ruler.before("html_inline", "safe_color", (state, silent) => {
@@ -95,23 +101,39 @@ markdown.inline.ruler.before("emphasis", "cjk_italic", (state, silent) => {
 });
 markdown.renderer.rules.cjk_italic = (tokens, index, _options, env) =>
   "<em>" + markdown.renderInline(tokens[index].content, env) + "</em>";
-markdown.inline.ruler.before(
-  "html_inline",
-  "safe_underline",
-  (state, silent) => {
-    if (state.src.slice(state.pos, state.pos + 3) !== "<u>") return false;
-    const end = state.src.indexOf("</u>", state.pos + 3);
-    if (end < 0) return false;
-    if (!silent) {
-      const token = state.push("safe_underline", "u", 0);
-      token.content = state.src.slice(state.pos + 3, end);
-    }
-    state.pos = end + 4;
-    return true;
-  },
-);
-markdown.renderer.rules.safe_underline = (tokens, index, _options, env) =>
-  "<u>" + markdown.renderInline(tokens[index].content, env) + "</u>";
+// Adjacent emphasis markers can be indistinguishable from a triple star.
+// Accept only these exact, attribute-free tags; raw HTML stays disabled.
+markdown.inline.ruler.before("html_inline", "safe_mark", (state, silent) => {
+  if (state.src[state.pos] !== "<" || Number(state.env?.markDepth || 0) >= 12)
+    return false;
+  const open = /^<(u|em|s)>/.exec(state.src.slice(state.pos));
+  if (!open) return false;
+  const tag = open[1],
+    start = state.pos + open[0].length;
+  const end = state.src.indexOf("</" + tag + ">", start);
+  if (end < 0) return false;
+  if (!silent) {
+    const token = state.push("safe_mark", tag, 0);
+    token.content = state.src.slice(start, end);
+  }
+  state.pos = end + tag.length + 3;
+  return true;
+});
+markdown.renderer.rules.safe_mark = (tokens, index, _options, env) => {
+  const { tag, content } = tokens[index];
+  return (
+    "<" +
+    tag +
+    ">" +
+    markdown.renderInline(content, {
+      ...env,
+      markDepth: Number(env?.markDepth || 0) + 1,
+    }) +
+    "</" +
+    tag +
+    ">"
+  );
+};
 markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
   tokens[index].attrSet("target", "_blank");
   tokens[index].attrSet("rel", "noopener noreferrer");
@@ -148,6 +170,7 @@ export function domMarkdown(node: Node): string {
     return (node.textContent || "").replaceAll("\u00a0", " ");
   if (!(node instanceof HTMLElement)) return "";
   const content = Array.from(node.childNodes).map(domMarkdown).join("");
+  if (!content && node.tagName !== "BR") return "";
   const color = ["SPAN", "FONT"].includes(node.tagName)
     ? elementColor(node)
     : null;
@@ -160,12 +183,23 @@ export function domMarkdown(node: Node): string {
       return "**" + content + "**";
     case "I":
     case "EM":
+      if (
+        content.includes("*") ||
+        node.closest("strong,b") ||
+        (node.previousSibling instanceof Element &&
+          node.previousSibling.matches("strong,b")) ||
+        (node.nextSibling instanceof Element &&
+          node.nextSibling.matches("strong,b"))
+      )
+        return "<em>" + content + "</em>";
       return "*" + content + "*";
     case "U":
       return "<u>" + content + "</u>";
     case "S":
     case "STRIKE":
     case "DEL":
+      if (/^[\s\p{P}\p{S}]|[\s\p{P}\p{S}]$/u.test(content))
+        return "<s>" + content + "</s>";
       return "~~" + content + "~~";
     case "CODE":
       return "`" + content + "`";

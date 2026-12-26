@@ -1479,23 +1479,35 @@ a {
     background: #fff !important;
     width: 210mm !important;
   }
-  .app-header,
-  .editor-toast,
-  .editor-panel,
-  .panel-resizer,
-  .library-panel,
-  .preview-toolbar,
-  .preview-guidance,
-  .paper-end,
-  .mobile-nav,
-  .modal-backdrop,
-  .measure-host,
-  .page-caption,
+  /* Print only the paper hierarchy, including when an overlay is open. */
+  body > :not(#root),
+  #root > :not(.studio),
+  .studio:not(.free-mode) > :not(.workbench),
+  .workbench > :not(.preview-panel),
+  .preview-panel > :not(.paper-workspace),
+  .paper-workspace > :not(.page-frame),
+  .page-frame > :not(.resume-paper),
   .drag-actions,
   .picture-delete,
   .picture-resize,
   .picture-page {
     display: none !important;
+  }
+  html,
+  body,
+  #root,
+  .studio,
+  .workbench,
+  .preview-panel,
+  .paper-workspace,
+  .page-frame,
+  .free-print,
+  .free-print > article,
+  .resume-paper {
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    scrollbar-gutter: auto;
   }
   .page-frame {
     width: 210mm !important;
