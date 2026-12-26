@@ -477,6 +477,9 @@ test("PDF printing contains the original editable text plus decoration layers", 
     .locator(".free-right")
     .getByRole("button", { name: "导出 PDF", exact: true })
     .click();
+  if (await page.evaluate(() => navigator.userAgent.includes("Windows NT"))) {
+    await page.getByRole("button", { name: "继续导出" }).click();
+  }
   await expect
     .poll(() => page.evaluate(() => (window as any).__printReady))
     .toBe(true);

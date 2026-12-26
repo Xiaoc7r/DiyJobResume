@@ -74,6 +74,9 @@ test("selected link colors override a red theme, survive Markdown, undo and free
     .locator(".free-right")
     .getByRole("button", { name: "导出 PDF", exact: true })
     .click();
+  if (await page.evaluate(() => navigator.userAgent.includes("Windows NT"))) {
+    await page.getByRole("button", { name: "继续导出" }).click();
+  }
   await expect
     .poll(() => page.evaluate(() => (window as any).__printed))
     .toBe(true);

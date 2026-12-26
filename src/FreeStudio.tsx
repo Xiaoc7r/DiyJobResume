@@ -141,6 +141,7 @@ interface Props {
   onChange: (data: FreeDocument, pictures?: Picture[]) => void;
   onMode: (mode: "simple" | "md") => void;
   onNotice?: (message: string) => void;
+  onRequestPrint?: () => void;
   onRebuild?: () => void;
   modeTabs?: ReactNode;
   propertiesAddon?: ReactNode;
@@ -265,6 +266,7 @@ export default function FreeStudio({
   propertiesAddon,
   workshop = false,
   onNotice,
+  onRequestPrint,
   toolbarAddon,
   workshopPreview,
   leftOpen = true,
@@ -3456,15 +3458,13 @@ export default function FreeStudio({
                         aria-label="导出 PDF"
                         aria-describedby="free-export-hint-0"
                         disabled={busy}
-                        onClick={() => {
-                          void print();
-                        }}
+                        onClick={onRequestPrint ?? print}
                       >
                         <Download size={14} />
                         <span>
                           <strong>导出 PDF</strong>
                           <small id="free-export-hint-0">
-                            完整简历，适合投递与打印
+                            选择「另存为 PDF」保留链接
                           </small>
                         </span>
                       </button>
