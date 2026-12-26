@@ -495,6 +495,8 @@ test("PDF printing contains the original editable text plus decoration layers", 
   });
   expect(pdf.toString("latin1")).toContain("/Type /Font");
   expect(pdf.toString("latin1")).toContain("/ToUnicode");
+  expect(pdf.toString("latin1")).toContain("/URI (https://github.com/Xiaoc7r)");
+  expect(pdf.toString("latin1")).toContain("/URI (mailto:xxiaocr@gmail.com)");
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   expect(await page.title()).toBe(title);
 });

@@ -17,6 +17,7 @@ import {
 import type { Kind, Line, LineAlignment } from "./flow";
 import { changeMarkdownKind, markMarkdown, validLink } from "./formatting";
 import type { TextMark } from "./formatting";
+import { toggleRichMark } from "./richMarks";
 import { ColorControl } from "./ColorControl";
 import { rangeOffsets, textRangeOf } from "./editorDom";
 import {
@@ -143,7 +144,7 @@ export function SelectionTools({
   onRichChange,
   defaultColor = "#171717",
 }: {
-  onRichChange?: () => void;
+  onRichChange?: (rows?: HTMLElement[]) => void;
   lines: Line[];
   onSource: (
     source: string,
@@ -346,7 +347,8 @@ export function SelectionTools({
       const result = colorRichRange(t.element, range, hex);
       if (!result) return;
       saved.current = { ...t, range: result.range };
-      if (t.element.classList.contains("simple-editor")) onRichChange?.();
+      if (t.element.classList.contains("simple-editor"))
+        onRichChange?.(result.rows);
       else
         result.rows.forEach((row) =>
           row.dispatchEvent(new Event("input", { bubbles: true })),
@@ -376,23 +378,18 @@ export function SelectionTools({
         true,
       );
       if (!range) return;
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      document.execCommand(
-        (
-          {
-            bold: "bold",
-            italic: "italic",
-            underline: "underline",
-            strike: "strikeThrough",
-            link: "createLink",
-          } as const
-        )[mark],
-        false,
-        mark === "link" ? link : undefined,
-      );
-      if (t.element.classList.contains("simple-editor")) onRichChange?.();
+      if (mark === "link") {
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        document.execCommand("createLink", false, link);
+        if (t.element.classList.contains("simple-editor")) onRichChange?.();
+      } else {
+        const rows = toggleRichMark(t.element, range, mark);
+        if (t.element.classList.contains("simple-editor")) onRichChange?.(rows);
+        if (t.element.hasAttribute("data-edit"))
+          t.element.dispatchEvent(new Event("input", { bubbles: true }));
+      }
     }
     setLinkOpen(false);
   };

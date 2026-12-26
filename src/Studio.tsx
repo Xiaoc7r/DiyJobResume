@@ -64,6 +64,8 @@ import { lineHtml, editableText, rowStyle } from "./render";
 import { loadResumeFonts, resumeFonts, useResumeFont } from "./resumeFonts";
 import { ResumeFontSelect, useFontPicker } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
+import { toggleRichMark } from "./richMarks";
+import { fragmentText, replaceRows } from "./replaceRows";
 import { withColumns } from "./formatting";
 import { NumericInput, holdDrag, trackPointer } from "./interaction";
 import "./ui-theme.css";
@@ -72,6 +74,7 @@ import { STARTER_PAGE } from "./starter";
 import { rowMeasurements } from "./paperLayout";
 import { useAppearance } from "./useAppearance";
 import { NumberField } from "./NumberField";
+import { installPrintLinks } from "./printLinks";
 import { exportFilename, printResume } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
@@ -303,14 +306,6 @@ function SimpleInput({
         composing.current = false;
         flush();
       }}
-      onPaste={(e) => {
-        e.preventDefault();
-        document.execCommand(
-          "insertText",
-          false,
-          e.clipboardData.getData("text/plain"),
-        );
-      }}
     />
   );
 }
@@ -476,6 +471,7 @@ function AppearanceToggle() {
 }
 
 export default function Studio() {
+  useEffect(installPrintLinks, []);
   const [tourOpen, setTourOpen] = useState(false);
   const helpBeacon = useHelpBeacon();
   const [boot] = useState(loadLibrary),
@@ -745,13 +741,24 @@ export default function Studio() {
   useEffect(() => {
     const replaceSelection = (event: InputEvent | ClipboardEvent) => {
       const selection = window.getSelection();
-      if (!selection?.rangeCount || selection.isCollapsed) return;
+      if (!selection?.rangeCount) return;
+      const paste = event instanceof ClipboardEvent;
+      const pasted = paste
+        ? event.clipboardData?.getData("text/plain")
+        : undefined;
+      if (selection.isCollapsed && !paste) return;
       const range = selection.getRangeAt(0);
       const anchor =
         range.commonAncestorContainer instanceof Element
           ? range.commonAncestorContainer
           : range.commonAncestorContainer.parentElement;
       const simple = anchor?.closest(".simple-editor");
+      if (
+        simple &&
+        !(event.target instanceof Node && simple.contains(event.target))
+      )
+        return;
+      if (paste && !simple && selection.isCollapsed) return;
       const rows = selectedRows(
         range,
         simple || document,
@@ -759,14 +766,20 @@ export default function Studio() {
       );
       const start = rows[0],
         end = rows.at(-1);
+      if (!start || !end) return;
       if (
-        !start ||
-        !end ||
-        (start === end &&
-          start.contains(range.startContainer) &&
-          end.contains(range.endContainer))
-      )
+        start === end &&
+        start.contains(range.startContainer) &&
+        end.contains(range.endContainer) &&
+        !(simple && paste && /[\r\n]/.test(pasted ?? ""))
+      ) {
+        if (simple && paste) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (pasted) document.execCommand("insertText", false, pasted);
+        }
         return;
+      }
       const side = simple ? "simple" : "edit";
       const current = ref.current,
         a = current.lines.findIndex((l) => l.id === start.dataset[side]),
@@ -780,56 +793,38 @@ export default function Studio() {
       event.preventDefault();
       event.stopPropagation();
       const { prefix, suffix } = outsideSelection(range, start, end);
-      const serialize = (fragment: DocumentFragment) => {
-        const el = document.createElement("div");
-        el.append(fragment);
-        return editableText(el);
-      };
-      const before = serialize(prefix),
-        after = serialize(suffix),
-        insert =
-          event instanceof ClipboardEvent
-            ? event.clipboardData?.getData("text/plain") || ""
-            : ["insertParagraph", "insertLineBreak"].includes(event.inputType)
-              ? "\n"
-              : event.inputType.startsWith("insert")
-                ? event.data || ""
-                : "";
-      const line = {
-        ...current.lines[a],
-        kind:
-          current.lines[a].kind === "blank"
-            ? ("text" as Kind)
-            : current.lines[a].kind,
-        text: before + insert + after,
-      };
-      const replacement = insert.includes("\n")
-        ? parseMarkdown(line.text)
-        : [line];
-      replacement[0] = { ...replacement[0], id: line.id };
-      if (side === "simple")
-        pendingSimpleCaret.current = {
-          id: line.id,
-          offset: before.length + insert.length,
-        };
-      historyUpdate({
-        ...current,
-        lines: [
-          ...current.lines.slice(0, a),
-          ...replacement,
-          ...current.lines.slice(b + 1),
-        ],
-      });
-      if (side !== "simple")
-        requestAnimationFrame(() => {
-          const el = document.querySelector<HTMLElement>(
-            `[data-${side}="${line.id}"]`,
-          );
-          if (el) {
-            el.focus();
-            placeCursor(el, before.length + insert.length);
-          }
-        });
+      const insert = paste
+        ? pasted
+        : ["insertParagraph", "insertLineBreak"].includes(event.inputType)
+          ? "\n"
+          : event.inputType.startsWith("insert")
+            ? event.data
+            : "";
+      if (insert == null || (paste && !insert)) return;
+      try {
+        const { lines, caret } = replaceRows(
+          current.lines,
+          a,
+          b,
+          fragmentText(prefix),
+          insert,
+          fragmentText(suffix),
+        );
+        if (simple) pendingSimpleCaret.current = caret;
+        historyUpdate({ ...current, lines });
+        if (!simple)
+          requestAnimationFrame(() => {
+            const el = workspace.current?.querySelector<HTMLElement>(
+              '[data-edit="' + CSS.escape(caret.id) + '"]',
+            );
+            if (el) {
+              el.focus();
+              placeCursor(el, caret.offset);
+            }
+          });
+      } catch (error) {
+        setNotice((error as Error).message);
+      }
     };
     document.addEventListener("beforeinput", replaceSelection, true);
     document.addEventListener("paste", replaceSelection, true);
@@ -1647,15 +1642,17 @@ export default function Studio() {
     historyUpdate({ ...ref.current, lines });
   };
   const simpleComposing = useRef(false);
-  const syncSimple = () => {
+  const syncSimple = (formattedRows?: HTMLElement[]) => {
     if (simpleComposing.current) return;
     const current = ref.current,
       values = new Map(
-        [
-          ...(editorRef.current?.querySelectorAll<HTMLElement>(
-            "[data-simple]",
-          ) || []),
-        ].map((el) => [el.dataset.simple!, editableText(el)]),
+        (
+          formattedRows ??
+          Array.from(
+            editorRef.current?.querySelectorAll<HTMLElement>("[data-simple]") ??
+              [],
+          )
+        ).map((el) => [el.dataset.simple!, editableText(el)]),
       );
     let changed = false;
     const lines = current.lines.map((line) => {
@@ -1668,7 +1665,8 @@ export default function Studio() {
         text: value,
       };
     });
-    if (changed) historyUpdate({ ...current, lines }, "simple-input");
+    if (changed)
+      historyUpdate({ ...current, lines }, formattedRows ? "" : "simple-input");
   };
   const simpleCaretRow = () => {
     const node = window.getSelection()?.anchorNode;
@@ -1686,16 +1684,11 @@ export default function Studio() {
     if (at < 0) return;
     const range = selection.getRangeAt(0);
     const { prefix, suffix } = outsideSelection(range, row, row);
-    const read = (part: DocumentFragment) => {
-      const el = document.createElement("div");
-      el.append(part);
-      return editableText(el);
-    };
     const line = current.lines[at],
       next: Line = {
         id: uid(),
         kind: ["bullet", "ordered"].includes(line.kind) ? line.kind : "text",
-        text: read(suffix),
+        text: fragmentText(suffix),
         ...(line.kind === "ordered" ? { order: (line.order || 1) + 1 } : {}),
       };
     pendingSimpleCaret.current = { id: next.id, offset: 0 };
@@ -1703,7 +1696,7 @@ export default function Studio() {
       ...current,
       lines: [
         ...current.lines.slice(0, at),
-        { ...line, text: read(prefix) },
+        { ...line, text: fragmentText(prefix) },
         next,
         ...current.lines.slice(at + 1),
       ],
@@ -1716,6 +1709,26 @@ export default function Studio() {
       (e.target as Element).closest("button")
     )
       return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      const key = e.key.toLowerCase();
+      const selection = window.getSelection();
+      if (
+        selection?.rangeCount &&
+        !selection.isCollapsed &&
+        (key === "b" || key === "i" || key === "u")
+      ) {
+        const range = selection.getRangeAt(0);
+        if (!e.currentTarget.contains(range.commonAncestorContainer)) return;
+        e.preventDefault();
+        const changedRows = toggleRichMark(
+          e.currentTarget,
+          range,
+          key === "b" ? "bold" : key === "i" ? "italic" : "underline",
+        );
+        syncSimple(changedRows);
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
       e.preventDefault();
       const range = document.createRange();
@@ -2885,7 +2898,7 @@ export default function Studio() {
                     role="textbox"
                     aria-label="简单编辑内容"
                     aria-multiline="true"
-                    onInput={syncSimple}
+                    onInput={() => syncSimple()}
                     onKeyDown={simpleKeys}
                     onCompositionStart={() => {
                       simpleComposing.current = true;
