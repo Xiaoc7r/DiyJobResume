@@ -170,3 +170,80 @@ test("PDF contains actual URI annotations for typed contacts and named links", a
     expect(data.includes("/URI (" + url + ")"), url).toBe(true);
   await expect(page.locator(".paper-workspace a")).toHaveCount(1);
 });
+
+test("print excludes floating hosts outside the app and restores inline styles on cancel", async ({
+  page,
+}) => {
+  await seed(page, "# 姓名\n联系 user@example.com");
+  await page.evaluate(() => {
+    for (const parent of [
+      document.documentElement,
+      document.body,
+      document.getElementById("root")!,
+    ]) {
+      const host = document.createElement("div");
+      host.className = "foreign-host";
+      host.style.cssText =
+        "position:fixed;top:-6px;left:50%;width:100px;height:12px;background:black;border-radius:10px";
+      if (parent !== document.documentElement)
+        host.style.setProperty("display", "flex", "important");
+      parent.append(host);
+    }
+  });
+  const hosts = page.locator(".foreign-host");
+  await page.emulateMedia({ media: "print" });
+  await expect(hosts.last()).toBeHidden();
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await expect(page.locator(".foreign-host:visible")).toHaveCount(0);
+    await expect(page.locator(".paper-workspace a")).toHaveCount(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(page.locator(".paper-workspace a")).toHaveCount(0);
+  }
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator(".foreign-host:visible")).toHaveCount(3);
+  await expect(hosts.first()).toHaveCSS("display", "flex");
+  expect(
+    await hosts
+      .first()
+      .evaluate((el) =>
+        (el as HTMLElement).style.getPropertyPriority("display"),
+      ),
+  ).toBe("important");
+});
+
+test.describe("Windows PDF destination guidance", () => {
+  test.use({
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0",
+  });
+  test("only remembers a confirmed tip and preserves the one-click path afterwards", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.print = () => {
+        document.body.dataset.printed = "yes";
+        window.dispatchEvent(new Event("afterprint"));
+      };
+    });
+    await page.goto("/");
+    const exportButton = page
+      .locator(".app-header")
+      .getByRole("button", { name: "导出 PDF", exact: true });
+    await exportButton.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Microsoft Print to PDF");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute(
+      "data-printed",
+      "yes",
+    );
+    await exportButton.click();
+    await dialog.getByRole("button", { name: "继续导出" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+    await page.reload();
+    await exportButton.click();
+    await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+    await expect(dialog).toHaveCount(0);
+  });
+});

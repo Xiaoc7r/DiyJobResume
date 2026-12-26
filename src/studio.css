@@ -1480,6 +1480,9 @@ a {
     width: 210mm !important;
   }
   /* Print only the paper hierarchy, including when an overlay is open. */
+  html > :not(head, body),
+  :is(html, body, #root, .studio)::before,
+  :is(html, body, #root, .studio)::after,
   body > :not(#root),
   #root > :not(.studio),
   .studio:not(.free-mode) > :not(.workbench),
@@ -2227,6 +2230,28 @@ a {
   color: #756c65;
   font-size: 13px;
   line-height: 1.6;
+}
+.export-review.pdf-tip {
+  width: min(422px, 100%);
+}
+.export-review .pdf-destination p {
+  margin: 8px 0;
+}
+.export-review .pdf-destination p:first-child {
+  font-size: 15px;
+  color: inherit;
+}
+[data-theme="dark"] .studio .export-review {
+  background: #2c2b27;
+  color: #eee8df;
+}
+[data-theme="dark"] .export-review p {
+  color: #c8c1b7;
+}
+[data-theme="dark"] .export-review-actions button:not(.primary) {
+  background: #363530;
+  border-color: #59564f;
+  color: #eee8df;
 }
 .export-review ul {
   padding-left: 20px;

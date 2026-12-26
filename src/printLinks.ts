@@ -1,10 +1,32 @@
 import { contactLinks } from "./render";
 
+// Some floating widgets mount next to <body> and force display with an
+// inline !important rule, which author print styles cannot override.
+function hidePrintOverlays() {
+  const restore: (() => void)[] = [];
+  for (const element of document.querySelectorAll(
+    "html > :not(head,body), body > :not(#root,script,style,link), #root > :not(.studio)",
+  )) {
+    if (!(element instanceof HTMLElement || element instanceof SVGElement))
+      continue;
+    const { style } = element;
+    const display = style.display;
+    if (display === "none") continue;
+    const priority = style.getPropertyPriority("display");
+    style.setProperty("display", "none", "important");
+    restore.push(() => style.setProperty("display", display, priority));
+  }
+  return () => restore.forEach((reset) => reset());
+}
+
 // Printed anchors become PDF URI annotations. Restore the original text nodes
 // after printing so these automatic links never enter the saved Markdown.
-export function installPrintLinks() {
+export function installPrintLayout() {
+  let restoreOverlays: (() => void) | undefined;
   const originals = new Map<HTMLElement, Text>();
   const restore = () => {
+    restoreOverlays?.();
+    restoreOverlays = undefined;
     for (const [span, text] of originals) span.replaceWith(text);
     originals.clear();
   };
@@ -14,6 +36,7 @@ export function installPrintLinks() {
       ".studio.free-mode .free-print, .studio:not(.free-mode) .paper-workspace",
     );
     if (!root) return;
+    restoreOverlays = hidePrintOverlays();
     const nodes: Text[] = [];
     for (const row of root.querySelectorAll(".resume-paper .flow-row")) {
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);

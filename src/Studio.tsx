@@ -74,7 +74,7 @@ import { STARTER_PAGE } from "./starter";
 import { rowMeasurements } from "./paperLayout";
 import { useAppearance } from "./useAppearance";
 import { NumberField } from "./NumberField";
-import { installPrintLinks } from "./printLinks";
+import { installPrintLayout } from "./printLinks";
 import { exportFilename, printResume } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
@@ -115,7 +115,11 @@ import type { DocEntry } from "./docs";
 import { CustomCss, compileCustomCss } from "./CustomCss";
 import { checkContent, checkRendered } from "./productTools";
 import type { ExportIssue } from "./productTools";
-import { ExportReview } from "./ExportReview";
+import {
+  ExportReview,
+  usePdfDestinationTip,
+  pdfDestinationHint,
+} from "./ExportReview";
 import type { FreeStudioApi } from "./FreeStudio";
 import type { FreeDocument, SourceDesign } from "./freeform";
 import {
@@ -471,7 +475,8 @@ function AppearanceToggle() {
 }
 
 export default function Studio() {
-  useEffect(installPrintLinks, []);
+  useEffect(installPrintLayout, []);
+  const pdfTip = usePdfDestinationTip();
   const [tourOpen, setTourOpen] = useState(false);
   const helpBeacon = useHelpBeacon();
   const [boot] = useState(loadLibrary),
@@ -2318,6 +2323,10 @@ export default function Studio() {
       } else void enterFree();
     } else setMode(next);
   };
+  function requestFreePrint() {
+    if (pdfTip.unseen) setExportIssues([]);
+    else void freeApi.current?.print();
+  }
   const renderModeTabs = () => (
     <div className="mode-tabs" role="tablist" aria-label="编辑方式">
       {(
@@ -2622,10 +2631,11 @@ export default function Studio() {
           </div>
           <button
             className="primary"
+            title={pdfDestinationHint}
             disabled={exportBusy || !!fontPicker.pending || mode === "maker"}
             onClick={async () => {
               if (mode === "free") {
-                await freeApi.current?.print();
+                requestFreePrint();
                 return;
               }
               if (exportLock.current) return;
@@ -2683,7 +2693,7 @@ export default function Studio() {
                     message:
                       "字体仍在加载，导出效果可能与最终排版不同。可稍后重试。",
                   });
-                if (issues.length) setExportIssues(issues);
+                if (issues.length || pdfTip.unseen) setExportIssues(issues);
                 else printResume(ref.current.name);
               } catch {
                 setNotice("导出准备失败，请稍后重试。");
@@ -2772,6 +2782,7 @@ export default function Studio() {
         <Suspense fallback={<FreeLoading />}>
           <FreeStudio
             key={activeId}
+            onRequestPrint={requestFreePrint}
             doc={doc}
             apiRef={freeApi}
             modeTabs={renderModeTabs()}
@@ -3594,6 +3605,7 @@ export default function Studio() {
       {exportIssues && (
         <ExportReview
           issues={exportIssues}
+          showDestinationTip={pdfTip.unseen}
           onClose={() => setExportIssues(null)}
           onLocate={(issue) => {
             setExportIssues(null);
@@ -3610,6 +3622,11 @@ export default function Studio() {
           }}
           onContinue={() => {
             setExportIssues(null);
+            if (pdfTip.unseen) pdfTip.acknowledge();
+            if (mode === "free") {
+              void freeApi.current?.print();
+              return;
+            }
             requestAnimationFrame(() => {
               requestAnimationFrame(() => {
                 try {
