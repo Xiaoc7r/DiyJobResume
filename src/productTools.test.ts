@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { blankFreePage } from "./freeform";
 import {
   initialResume,
   insertModule,
@@ -91,5 +92,18 @@ describe("experience blocks and export checks", () => {
       },
     ];
     expect(checkContent(doc, 1)[0].message).toContain("超出");
+    doc.pictures[0].hidden = true;
+    expect(checkContent(doc, 1)).toEqual([]);
+    doc.pictures[0].hidden = false;
+    doc.pictures[0].anchor = doc.lines[0].id;
+    expect(checkContent(doc, 1)).toEqual([]);
+    delete doc.pictures[0].anchor;
+    doc.freeform = {
+      version: 1,
+      base: "flow",
+      source: "",
+      pages: [{ ...blankFreePage(), width: 900 }],
+    };
+    expect(checkContent(doc, 1)).toEqual([]);
   });
 });

@@ -87,13 +87,16 @@ export function checkContent(doc: Resume, pageCount: number): ExportIssue[] {
       message: `还有 ${placeholders.length} 处内容保留“填写…”提示，请替换为自己的经历。`,
       lineId: placeholders[0].id,
     });
+  const paper = doc.freeform?.base === "flow" ? doc.freeform.pages[0] : PAGE;
   for (const p of doc.pictures) {
+    // Anchored offsets are relative to text. Check their real bounds after pagination.
+    if (p.hidden || p.anchor) continue;
     if (
       p.page >= pageCount ||
       p.x < 0 ||
       p.y < 0 ||
-      p.x + p.w > PAGE.width ||
-      p.y + p.h > PAGE.height
+      p.x + p.w > paper.width ||
+      p.y + p.h > paper.height
     )
       issues.push({
         message: `${p.label}超出了纸张范围，可能无法完整导出。`,
@@ -125,16 +128,37 @@ export function checkRendered(root: HTMLElement): ExportIssue[] {
         lineId: overflow.dataset.line,
         page,
       });
+    const images = [...paper.querySelectorAll<HTMLImageElement>("img")].filter(
+      (img) =>
+        getComputedStyle(img).visibility !== "hidden" &&
+        img.getClientRects().length,
+    );
     if (
       page > 0 &&
       !rows.some((r) => r.textContent?.trim()) &&
-      !paper.querySelector("img")
+      !images.length &&
+      !paper.querySelector(".free-layer-svg svg")
     )
       issues.push({
         message: `第 ${page + 1} 页没有可见内容，请检查额外留白。`,
         page,
       });
-    paper.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+    images.forEach((img) => {
+      const anchor = img.closest<HTMLElement>("[data-anchor]");
+      if (anchor) {
+        const r = img.getBoundingClientRect();
+        if (
+          r.top < bounds.top - 2 ||
+          r.left < bounds.left - 2 ||
+          r.right > bounds.right + 2 ||
+          r.bottom > bounds.bottom + 2
+        )
+          issues.push({
+            message: (img.alt || "图片") + "超出了纸张范围，可能无法完整导出。",
+            lineId: anchor.dataset.anchor,
+            page,
+          });
+      }
       if (!img.complete || !img.naturalWidth)
         issues.push({
           message: `第 ${page + 1} 页的图片尚未成功加载，请重新上传或稍后重试。`,

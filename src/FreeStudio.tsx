@@ -1142,15 +1142,32 @@ export default function FreeStudio({
   };
   const makeSvg = async (p: FreePage) =>
     (await import("./freeScene")).sceneSvg(p);
+  // Export spans font and SVG loads. Never mix an old drawing with new text.
+  const beginExport = () => {
+    commit();
+    const sourceDoc = { ...docRef.current, freeform: model.current };
+    const revision = emitted.current;
+    const assertCurrent = () => {
+      if (
+        !alive.current ||
+        emitted.current !== revision ||
+        docRef.current.lines !== sourceDoc.lines ||
+        docRef.current.settings !== sourceDoc.settings ||
+        docRef.current.templateStyle !== sourceDoc.templateStyle ||
+        docRef.current.name !== sourceDoc.name
+      )
+        throw new Error("简历内容已变化，请重新导出。");
+    };
+    return { sourceDoc, assertCurrent };
+  };
   const exportImage = async (format: "png" | "svg") => {
     if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
     setBusy(true);
     try {
-      commit();
-      const data = model.current;
+      const { sourceDoc, assertCurrent } = beginExport();
+      const data = sourceDoc.freeform;
       const index = activePage.current;
-      const sourceDoc = { ...docRef.current, freeform: data };
       const filename = exportFilename(
         sourceDoc.name,
         format,
@@ -1171,6 +1188,7 @@ export default function FreeStudio({
           background: await sceneSvg(p, "background"),
           foreground: await sceneSvg(p, "foreground"),
         };
+        assertCurrent();
         flushSync(() =>
           setPrintPages([{ svg: "", page: p, layers, sourceIndex: index }]),
         );
@@ -1185,6 +1203,7 @@ export default function FreeStudio({
         url = await (await import("./domExport")).exportPaper(paper, format);
       } else if (format === "svg") {
         const svg = await makeSvg(exportPage);
+        assertCurrent();
         download(filename, svg, "image/svg+xml");
         return;
       } else {
@@ -1200,12 +1219,13 @@ export default function FreeStudio({
           await c.dispose();
         }
       }
+      assertCurrent();
       const a = document.createElement("a");
       a.href = url;
       a.download = filename;
       a.click();
     } catch {
-      onNotice?.("导出失败，请下载可编辑备份后重试。");
+      if (alive.current) onNotice?.("导出未完成，请确认简历内容后重试。");
     } finally {
       if (flowRoot.current) flowRoot.current.style.cssText = "";
       setPrintPages([]);
@@ -1250,14 +1270,17 @@ export default function FreeStudio({
   const selectedSourceDesign = selectedSourceLine
     ? lineDesign({ ...doc, freeform: model.current }, selectedSourceLine)
     : {};
+  const clearPrint = () => {
+    setPrinting(false);
+    setPrintPages([]);
+  };
   const print = async () => {
     if (loading.current || exportInFlight.current) return;
     exportInFlight.current = true;
     setBusy(true);
     try {
-      commit();
-      const data = model.current;
-      const sourceDoc = { ...docRef.current, freeform: data };
+      const { sourceDoc, assertCurrent } = beginExport();
+      const data = sourceDoc.freeform;
       const exportPages = cloneData(
         data.pages.map((p, i) => pageWithTemplateArt(sourceDoc, p, i)!),
       );
@@ -1266,31 +1289,32 @@ export default function FreeStudio({
         sourceDoc.templateStyle?.slots,
       );
       await document.fonts.ready;
-      const result: {
-        svg: string;
-        page: FreePage;
-        layers?: LayerSvg;
-        sourceIndex?: number;
-      }[] = [];
+      assertCurrent();
+      const result: typeof printPages = [];
+      const { sceneSvg } = await import("./freeScene");
       for (const p of exportPages) {
-        result.push({
-          svg: flowBase ? "" : await makeSvg(p),
-          page: cloneData(p),
-          ...(flowBase
-            ? {
-                layers: {
-                  background: await (
-                    await import("./freeScene")
-                  ).sceneSvg(p, "background"),
-                  foreground: await (
-                    await import("./freeScene")
-                  ).sceneSvg(p, "foreground"),
-                },
-              }
-            : {}),
-        });
+        assertCurrent();
+        if (!flowBase) {
+          result.push({ page: p, svg: await sceneSvg(p) });
+          continue;
+        }
+        const [background, foreground] = await Promise.all([
+          sceneSvg(p, "background"),
+          sceneSvg(p, "foreground"),
+        ]);
+        result.push({ page: p, svg: "", layers: { background, foreground } });
       }
-      if (!alive.current) return;
+      // The 20-page cap applies to editable canvases, not the source document.
+      if (flowBase && sourcePageCount > result.length) {
+        const { width, height } = data.pages[0];
+        while (result.length < sourcePageCount)
+          result.push({
+            svg: "",
+            page: { ...blankFreePage(), width, height },
+            layers: { background: "", foreground: "" },
+          });
+      }
+      assertCurrent();
       flushSync(() => {
         setPrintPages(result);
         setPrinting(true);
@@ -1298,9 +1322,13 @@ export default function FreeStudio({
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
-      if (alive.current) printResume(sourceDoc.name);
+      assertCurrent();
+      printResume(sourceDoc.name);
     } catch {
-      if (alive.current) onNotice?.("导出准备失败，请下载可编辑备份后重试。");
+      if (alive.current) {
+        clearPrint();
+        onNotice?.("导出准备失败，请下载可编辑备份后重试。");
+      }
     } finally {
       exportInFlight.current = false;
       if (alive.current) setBusy(false);
@@ -1716,9 +1744,7 @@ export default function FreeStudio({
       else setRevision((value) => value + 1);
     }
     if (sourcePageCount > 20)
-      onNotice?.(
-        "自由模式最多支持20页，超出部分仍保留在简单编辑与 Markdown 中。",
-      );
+      onNotice?.("自由模式可编辑前 20 页，导出 PDF 会保留全部正文。");
   }, [sourcePageCount]);
   useEffect(() => {
     if (!(previewZoom === undefined ? autoFit : fitPreview) || !scroll.current)
@@ -1746,12 +1772,8 @@ export default function FreeStudio({
     return () => observer.disconnect();
   }, [autoFit, page.width, mobilePanel, fitPreview]);
   useEffect(() => {
-    const after = () => {
-      setPrinting(false);
-      setPrintPages([]);
-    };
-    window.addEventListener("afterprint", after);
-    return () => window.removeEventListener("afterprint", after);
+    window.addEventListener("afterprint", clearPrint);
+    return () => window.removeEventListener("afterprint", clearPrint);
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

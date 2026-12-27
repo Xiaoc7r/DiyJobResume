@@ -170,15 +170,21 @@ export function offsetAfterRendering(
     : Math.min(offset, afterEnd);
 }
 
-export function restorePaperCaret(caret: PaperCaret) {
+export function restorePaperCaret(
+  caret: PaperCaret | Pick<PaperCaret, "id" | "offset">,
+) {
   const parts = paperParts(caret.id);
   const texts = parts.map((part) => part.textContent ?? "");
-  let offset = offsetAfterRendering(caret.text, texts.join(""), caret.offset);
+  let offset =
+    "text" in caret
+      ? offsetAfterRendering(caret.text, texts.join(""), caret.offset)
+      : caret.offset;
+  const atStart = "atFragmentStart" in caret && caret.atFragmentStart;
   for (const [index, part] of parts.entries()) {
     const length = texts[index].length;
     if (
       offset < length ||
-      (offset === length && !caret.atFragmentStart) ||
+      (offset === length && !atStart) ||
       index === parts.length - 1
     ) {
       part.focus({ preventScroll: true });

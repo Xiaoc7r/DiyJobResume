@@ -157,25 +157,39 @@ function settingsSignature(settings?: Settings) {
   return { ...values, justify: typeof justify === "boolean" ? justify : true };
 }
 
+// Only used on concurrent writes. Reading a backup can change object key order,
+// but array order (especially the sequence of rows and layers) is significant.
+function orderedFields(_key: string, value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((k) => [k, record[k]]),
+  );
+}
 function entrySignature(item?: DocEntry) {
   if (!item) return undefined;
   const { doc } = item;
   const baseline = doc.freeformBaseline;
-  return JSON.stringify([
-    item.name,
-    {
-      ...doc,
-      settings: settingsSignature(doc.settings),
-      ...(baseline
-        ? {
-            freeformBaseline: {
-              ...baseline,
-              settings: settingsSignature(baseline.settings),
-            },
-          }
-        : {}),
-    },
-  ]);
+  return JSON.stringify(
+    [
+      item.name,
+      {
+        ...doc,
+        settings: settingsSignature(doc.settings),
+        ...(baseline
+          ? {
+              freeformBaseline: {
+                ...baseline,
+                settings: settingsSignature(baseline.settings),
+              },
+            }
+          : {}),
+      },
+    ],
+    orderedFields,
+  );
 }
 
 // A different tab may have saved another resume since we loaded the library.

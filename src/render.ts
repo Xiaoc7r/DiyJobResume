@@ -16,8 +16,9 @@ const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false });
 markdown.disable("image");
 export function contactLinks(text: string) {
   if (!/[.@]/.test(text)) return [];
-  // The sample uses a CJK vertical stroke as a separator. Keep offsets intact.
-  const matches = markdown.linkify.match(text.replace(/[丨｜|]/g, " ")) ?? [];
+  // Isolate common contact labels and separators without shifting DOM offsets.
+  const matches =
+    markdown.linkify.match(text.replace(/[丨｜|：]|(?<=邮箱):/g, " ")) ?? [];
   return matches.filter(({ url }) => markdown.validateLink(url));
 }
 markdown.validateLink = (href) =>

@@ -54,6 +54,32 @@ function example(): UserTemplate {
 
 beforeEach(() => localStorage.clear());
 describe("personal templates", () => {
+  it("rejects stale saves, deletes and resurrection after deletion", () => {
+    const first = saveUserTemplate(example(), null)[0];
+    const second = saveUserTemplate(
+      { ...first, name: "另一窗口" },
+      first.updatedAt,
+    )[0];
+    expect(() => saveUserTemplate(first, first.updatedAt)).toThrow(/其他页面/);
+    expect(() => removeUserTemplate(first.id, first.updatedAt)).toThrow(
+      /其他页面/,
+    );
+    expect(loadUserTemplates()[0].name).toBe("另一窗口");
+    removeUserTemplate(second.id, second.updatedAt);
+    expect(() => saveUserTemplate(first, first.updatedAt)).toThrow(/其他页面/);
+    expect(loadUserTemplates()).toEqual([]);
+  });
+  it("preserves unsupported entries and refuses to replace a damaged library", () => {
+    const future = { version: 20, id: "newer" };
+    localStorage.setItem(TEMPLATES_KEY, JSON.stringify([future]));
+    const template = example();
+    saveUserTemplate(template);
+    removeUserTemplate(template.id);
+    expect(JSON.parse(localStorage.getItem(TEMPLATES_KEY)!)).toEqual([future]);
+    localStorage.setItem(TEMPLATES_KEY, "[");
+    expect(() => saveUserTemplate(template)).toThrow();
+    expect(localStorage.getItem(TEMPLATES_KEY)).toBe("[");
+  });
   it("keeps real text, photos, canvas and independent header alignment when applying; backs up the complete style", () => {
     const doc = initialResume();
     doc.settings.headerAlign = "left";

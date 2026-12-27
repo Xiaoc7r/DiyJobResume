@@ -37,6 +37,8 @@ import {
   initialResume,
   readResume,
   toMarkdown,
+  maxResumeChars,
+  maxResumeLines,
   parseMarkdown,
   templates,
   visibleTemplates,
@@ -65,7 +67,7 @@ import { loadResumeFonts, resumeFonts, useResumeFont } from "./resumeFonts";
 import { ResumeFontSelect, useFontPicker } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
 import { toggleRichMark } from "./richMarks";
-import { fragmentText, replaceRows } from "./replaceRows";
+import { selectionRemainder, replaceRows } from "./replaceRows";
 import { withColumns } from "./formatting";
 import { NumericInput, holdDrag, trackPointer } from "./interaction";
 import "./ui-theme.css";
@@ -135,7 +137,6 @@ import {
   placeCursor,
   textRangeOf,
   selectedRows,
-  outsideSelection,
   capturePaperCaret,
   restorePaperCaret,
 } from "./editorDom";
@@ -243,7 +244,9 @@ function SimpleInput({
     if (
       el.current &&
       !composing.current &&
-      editableText(el.current) !== line.text
+      (editableText(el.current) !== line.text ||
+        !!el.current.querySelector(":scope > .entry-cell") !==
+          (line.kind === "entry" && line.text.includes(" | ")))
     ) {
       const offset = el.current.contains(
         window.getSelection()?.anchorNode || null,
@@ -347,14 +350,14 @@ function Editable({
   armed: boolean;
   onSelect: () => void;
   onChange: (text: string) => void;
-  onEnter: () => void;
+  onEnter: (row: HTMLElement) => void;
   onRemove: () => void;
   onDrop: (id: string) => void;
   onMove: (target: string, after: boolean) => void;
   onBlur: () => void;
   ghost?: boolean;
   flashing?: boolean;
-  allowDrop?: (id: string) => boolean;
+  allowDrop: (lineId: string) => ((id: string) => boolean) | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -390,7 +393,7 @@ function Editable({
       data-preview={ghost ? "true" : undefined}
       onPointerDown={(e) => {
         if (!ghost && !freeMode)
-          holdDrag(e, piece.line.id, onMove, 350, allowDrop);
+          holdDrag(e, piece.line.id, onMove, 350, allowDrop(piece.line.id));
       }}
       data-line={piece.line.id}
       data-start={piece.start}
@@ -412,6 +415,7 @@ function Editable({
         data-edit={piece.line.id}
         data-order={piece.line.order || 1}
         data-part={piece.start}
+        data-end={piece.end}
         data-line-align={piece.line.align}
         role="textbox"
         aria-label={`简历${kindLabels[piece.line.kind]}：${piece.line.text.slice(0, 25)}`}
@@ -443,8 +447,16 @@ function Editable({
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter" && !e.shiftKey) {
+            const selection = window.getSelection();
+            if (
+              selection?.rangeCount &&
+              !e.currentTarget.contains(
+                selection.getRangeAt(0).commonAncestorContainer,
+              )
+            )
+              return;
             e.preventDefault();
-            onEnter();
+            onEnter(e.currentTarget);
           }
           if (e.key === "Backspace" && !e.currentTarget.textContent) {
             e.preventDefault();
@@ -556,6 +568,8 @@ export default function Studio() {
   const [exportIssues, setExportIssues] = useState<ExportIssue[] | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const exportLock = useRef(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const importRequest = useRef(0);
   const [userTemplates, setUserTemplates] = useState(loadUserTemplates);
   const [editingTemplate, setEditingTemplate] = useState<UserTemplate>();
   const [makerSession, setMakerSession] = useState(0);
@@ -653,6 +667,7 @@ export default function Studio() {
     fileRef = useRef<HTMLInputElement>(null),
     editorRef = useRef<HTMLDivElement>(null);
   const pendingCaret = useRef<ReturnType<typeof capturePaperCaret>>(null);
+  const pendingPaperEdit = useRef<{ id: string; offset: number } | null>(null);
   const pendingSimpleCaret = useRef<{ id: string; offset: number } | null>(
     null,
   );
@@ -688,7 +703,11 @@ export default function Studio() {
       line.kind === "text" && view.lines[index - 1]?.kind === "name",
   )?.id;
   const headerPictures = doc.pictures.filter(
-    (picture) => !picture.anchor && picture.page === 0 && picture.y < 150,
+    (picture) =>
+      !picture.hidden &&
+      !picture.anchor &&
+      picture.page === 0 &&
+      picture.y < 150,
   );
   const pictureBottom = Math.max(
     0,
@@ -703,7 +722,7 @@ export default function Studio() {
     Math.max(
       0,
       ...headerPictures
-        .filter((p) => !p.hidden && p.x + p.w / 2 < paperWidth / 2)
+        .filter((p) => p.x + p.w / 2 < paperWidth / 2)
         .map((p) => p.x + p.w + 10 - view.settings.left),
     ),
   );
@@ -712,7 +731,7 @@ export default function Studio() {
     Math.max(
       0,
       ...headerPictures
-        .filter((p) => !p.hidden && p.x + p.w / 2 >= paperWidth / 2)
+        .filter((p) => p.x + p.w / 2 >= paperWidth / 2)
         .map((p) => paperWidth - view.settings.right - p.x + 10),
     ),
   );
@@ -758,12 +777,25 @@ export default function Studio() {
           ? range.commonAncestorContainer
           : range.commonAncestorContainer.parentElement;
       const simple = anchor?.closest(".simple-editor");
-      if (
-        simple &&
-        !(event.target instanceof Node && simple.contains(event.target))
-      )
+      const host = simple || anchor?.closest(".paper-workspace");
+      if (!(event.target instanceof Node && host?.contains(event.target)))
         return;
-      if (paste && !simple && selection.isCollapsed) return;
+      const multiline = paste && /[\r\n]/.test(pasted ?? "");
+      if (
+        paste &&
+        pasted &&
+        !multiline &&
+        toMarkdown(ref.current.lines).length -
+          range.toString().length +
+          pasted.length >
+          maxResumeChars
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setNotice("内容过长，请控制在 15 万字以内。");
+        return;
+      }
+      if (!simple && selection.isCollapsed && !multiline) return;
       const rows = selectedRows(
         range,
         simple || document,
@@ -776,7 +808,7 @@ export default function Studio() {
         start === end &&
         start.contains(range.startContainer) &&
         end.contains(range.endContainer) &&
-        !(simple && paste && /[\r\n]/.test(pasted ?? ""))
+        !multiline
       ) {
         if (simple && paste) {
           event.preventDefault();
@@ -797,7 +829,13 @@ export default function Studio() {
         return;
       event.preventDefault();
       event.stopPropagation();
-      const { prefix, suffix } = outsideSelection(range, start, end);
+      const { before, after } = selectionRemainder(
+        range,
+        start,
+        end,
+        current.lines[a],
+        current.lines[b],
+      );
       const insert = paste
         ? pasted
         : ["insertParagraph", "insertLineBreak"].includes(event.inputType)
@@ -811,22 +849,13 @@ export default function Studio() {
           current.lines,
           a,
           b,
-          fragmentText(prefix),
+          before,
           insert,
-          fragmentText(suffix),
+          after,
         );
         if (simple) pendingSimpleCaret.current = caret;
+        else pendingPaperEdit.current = caret;
         historyUpdate({ ...current, lines });
-        if (!simple)
-          requestAnimationFrame(() => {
-            const el = workspace.current?.querySelector<HTMLElement>(
-              '[data-edit="' + CSS.escape(caret.id) + '"]',
-            );
-            if (el) {
-              el.focus();
-              placeCursor(el, caret.offset);
-            }
-          });
       } catch (error) {
         setNotice((error as Error).message);
       }
@@ -968,6 +997,11 @@ export default function Studio() {
       return false;
     }
     const stayInFree = entry.doc.freeform && mode === "free";
+    pendingPaperEdit.current =
+      pendingSimpleCaret.current =
+      pendingCaret.current =
+        null;
+    setExportIssues(null);
     if (stayInFree) rememberFreeEntry(entry.id, entry.doc);
     else freeEntryLayout.current = null;
     setMode(stayInFree ? "free" : "simple");
@@ -1006,10 +1040,12 @@ export default function Studio() {
           ? template === "blank"
             ? "空白简历"
             : "未命名简历"
-          : `${doc.name || "简历"} 副本`,
+          : `${ref.current.name || "简历"} 副本`,
       ),
       next =
-        mode === "blank" ? blankResume(template, name) : cloneResume(doc, name),
+        mode === "blank"
+          ? blankResume(template, name)
+          : cloneResume(ref.current, name),
       entry: DocEntry = { id: uid(), name, updatedAt: Date.now(), doc: next };
     if (!activate(entry, [entry, ...items])) return;
     setNotice(`已新建「${name}」`);
@@ -1046,6 +1082,17 @@ export default function Studio() {
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "p"
+      ) {
+        e.preventDefault();
+        if (mode === "maker") setNotice("请先保存模板，再导出简历。");
+        else if (!e.repeat && !exportIssues) exportButton.current?.click();
+        return;
+      }
       if (
         mode === "free" ||
         mode === "maker" ||
@@ -1186,7 +1233,8 @@ export default function Studio() {
           80;
       }
     }
-    const caret = pendingCaret.current;
+    const caret = pendingPaperEdit.current ?? pendingCaret.current;
+    pendingPaperEdit.current = null;
     pendingCaret.current = null;
     if (caret) restorePaperCaret(caret);
   }, [pages]);
@@ -1491,6 +1539,8 @@ export default function Studio() {
     }, 50);
   };
   const removeLine = (id: string) => {
+    if (!ref.current.lines.some((l) => l.id !== id && l.kind !== "blank"))
+      return;
     historyUpdate({
       ...ref.current,
       lines: ref.current.lines.filter((l) => l.id !== id),
@@ -1593,12 +1643,15 @@ export default function Studio() {
       if (lines[i].kind === "section") return lines[i].id;
     return id;
   };
-  const inHoveredGroup = (id: string) => {
-    if (!hoverGroup) return false;
-    const start = doc.lines.findIndex((l) => l.id === hoverGroup),
-      at = doc.lines.findIndex((l) => l.id === id);
-    return start >= 0 && at >= start && at < groupEnd(doc.lines, start);
-  };
+  const hoveredIds = useMemo(() => {
+    if (!hoverGroup) return;
+    const start = doc.lines.findIndex((line) => line.id === hoverGroup);
+    if (start < 0) return;
+    return new Set(
+      doc.lines.slice(start, groupEnd(doc.lines, start)).map((line) => line.id),
+    );
+  }, [doc.lines, hoverGroup]);
+  const inHoveredGroup = (id: string) => hoveredIds?.has(id) ?? false;
   // 把 dragId 这块挪到 target 那一行前面（after=true 表示挪到它后面）
   const dropLineAt = (dragId: string, target: string, after: boolean) => {
     const lines = ref.current.lines,
@@ -1636,7 +1689,10 @@ export default function Studio() {
     while (previousIndex > 0 && lines[previousIndex].kind === "blank")
       previousIndex--;
     const previous = lines[previousIndex],
-      offset = previous.text.replace(/[*_~`]/g, "").length;
+      offset =
+        editorRef.current?.querySelector<HTMLElement>(
+          '[data-simple="' + CSS.escape(previous.id) + '"]',
+        )?.textContent?.length ?? 0;
     lines[previousIndex] = {
       ...previous,
       kind: previous.kind === "blank" ? "text" : previous.kind,
@@ -1678,30 +1734,46 @@ export default function Studio() {
     const element = node instanceof Element ? node : node?.parentElement;
     return element?.closest<HTMLElement>("[data-simple]");
   };
-  const splitSimple = (id: string) => {
-    const row = editorRef.current?.querySelector<HTMLElement>(
-        `[data-simple="${id}"]`,
-      ),
+  const syncTyping = () => {
+    if (simpleComposing.current) return;
+    const row = simpleCaretRow();
+    if (
+      row &&
+      editorRef.current?.contains(row) &&
+      window.getSelection()?.isCollapsed
+    )
+      updateLine(row.dataset.simple!, editableText(row));
+    else syncSimple();
+  };
+  const splitRow = (id: string, paperRow?: HTMLElement) => {
+    const row =
+        paperRow ??
+        editorRef.current?.querySelector<HTMLElement>(`[data-simple="${id}"]`),
       selection = window.getSelection();
     if (!row || !selection?.rangeCount) return;
     const current = ref.current,
       at = current.lines.findIndex((line) => line.id === id);
     if (at < 0) return;
+    if (current.lines.length >= maxResumeLines) {
+      setNotice("内容超过 2000 行，请拆分为不同简历。");
+      return;
+    }
     const range = selection.getRangeAt(0);
-    const { prefix, suffix } = outsideSelection(range, row, row);
     const line = current.lines[at],
+      { before, after } = selectionRemainder(range, row, row, line, line),
       next: Line = {
         id: uid(),
         kind: ["bullet", "ordered"].includes(line.kind) ? line.kind : "text",
-        text: fragmentText(suffix),
+        text: after,
         ...(line.kind === "ordered" ? { order: (line.order || 1) + 1 } : {}),
       };
-    pendingSimpleCaret.current = { id: next.id, offset: 0 };
+    const pending = paperRow ? pendingPaperEdit : pendingSimpleCaret;
+    pending.current = { id: next.id, offset: 0 };
     historyUpdate({
       ...current,
       lines: [
         ...current.lines.slice(0, at),
-        { ...line, text: fragmentText(prefix) },
+        { ...line, text: before },
         next,
         ...current.lines.slice(at + 1),
       ],
@@ -1761,7 +1833,7 @@ export default function Studio() {
         return;
       e.preventDefault();
       if (e.shiftKey) document.execCommand("insertLineBreak");
-      else splitSimple(line.id);
+      else splitRow(line.id);
     } else if (
       e.key === "Backspace" &&
       selection?.isCollapsed &&
@@ -1860,6 +1932,12 @@ export default function Studio() {
     }
     setFreeEntering(true);
     setMobile("preview");
+    const sourceDoc = ref.current,
+      sourceId = activeIdRef.current;
+    const assertCurrent = () => {
+      if (activeIdRef.current !== sourceId || ref.current !== sourceDoc)
+        throw new Error("简历内容已变化，请重新进入自由模式，最新编辑已保留。");
+    };
     try {
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -1869,12 +1947,11 @@ export default function Studio() {
       );
       const root = workspace.current;
       if (!root) throw new Error("请先返回简历预览，再进入自由模式。");
-      const sourceDoc = ref.current,
-        sourceId = activeIdRef.current;
+      assertCurrent();
       const captured = await captureFreeform(root, sourceDoc);
+      assertCurrent();
       const prepared = await promoteAnchoredPictures(root, sourceDoc, captured);
-      if (activeIdRef.current !== sourceId || ref.current !== sourceDoc)
-        throw new Error("简历内容已变化，请重新进入自由模式，最新编辑已保留。");
+      assertCurrent();
       open({
         ...sourceDoc,
         ...(sourceDoc.freeform && !sourceDoc.freeformArchive
@@ -2149,7 +2226,7 @@ export default function Studio() {
             settings={view.settings}
             ghost={preview?.ids.includes(piece.line.id)}
             flashing={flash === piece.line.id}
-            allowDrop={blockAllow(piece.line.id)}
+            allowDrop={blockAllow}
             selected={
               selected === piece.line.id ||
               hovered === piece.line.id ||
@@ -2162,12 +2239,7 @@ export default function Studio() {
               setPicSelection("");
             }}
             onChange={(text) => updatePiece(piece, text)}
-            onEnter={() =>
-              addLine(
-                piece.line.id,
-                piece.line.kind === "bullet" ? "bullet" : "text",
-              )
-            }
+            onEnter={(row) => splitRow(piece.line.id, row)}
             onRemove={() => removeLine(piece.line.id)}
             onDrop={(id) => {
               if (id) dropLineAt(id, piece.line.id, false);
@@ -2326,6 +2398,16 @@ export default function Studio() {
   function requestFreePrint() {
     if (pdfTip.unseen) setExportIssues([]);
     else void freeApi.current?.print();
+  }
+  function printTarget() {
+    const source = ref.current,
+      root = workspace.current;
+    return () => {
+      if (root && workspace.current === root && ref.current === source)
+        return true;
+      setNotice("简历或模式已变化，请重新导出。");
+      return false;
+    };
   }
   const renderModeTabs = () => (
     <div className="mode-tabs" role="tablist" aria-label="编辑方式">
@@ -2632,6 +2714,7 @@ export default function Studio() {
           <button
             className="primary"
             title={pdfDestinationHint}
+            ref={exportButton}
             disabled={exportBusy || !!fontPicker.pending || mode === "maker"}
             onClick={async () => {
               if (mode === "free") {
@@ -2644,9 +2727,11 @@ export default function Studio() {
               try {
                 (document.activeElement as HTMLElement)?.blur();
                 cancelPreview();
+                const stillCurrent = printTarget();
                 await new Promise((resolve) =>
                   requestAnimationFrame(() => requestAnimationFrame(resolve)),
                 );
+                if (!stillCurrent()) return;
                 if (ref.current.freeform?.base === "flow") {
                   const { sceneSvg } = await import("./freeScene");
                   await Promise.all(
@@ -2682,6 +2767,7 @@ export default function Studio() {
                 await new Promise((resolve) =>
                   requestAnimationFrame(() => requestAnimationFrame(resolve)),
                 );
+                if (!stillCurrent()) return;
                 const root = workspace.current;
                 const issues = checkContent(
                   ref.current,
@@ -2909,14 +2995,14 @@ export default function Studio() {
                     role="textbox"
                     aria-label="简单编辑内容"
                     aria-multiline="true"
-                    onInput={() => syncSimple()}
+                    onInput={syncTyping}
                     onKeyDown={simpleKeys}
                     onCompositionStart={() => {
                       simpleComposing.current = true;
                     }}
                     onCompositionEnd={() => {
                       simpleComposing.current = false;
-                      syncSimple();
+                      syncTyping();
                     }}
                     onMouseDown={(e) => {
                       if (e.target === e.currentTarget) {
@@ -2983,7 +3069,7 @@ export default function Studio() {
                             revealInPaper(line.id);
                           }}
                           onChange={(value) => updateLine(line.id, value)}
-                          onEnter={() => splitSimple(line.id)}
+                          onEnter={() => splitRow(line.id)}
                           onSlash={() => openBlockMenu(line.id)}
                           onBackspace={() => backspaceLine(line.id)}
                         />
@@ -3201,7 +3287,10 @@ export default function Studio() {
                             onDelete={() => {
                               try {
                                 setUserTemplates(
-                                  removeUserTemplate(template.id),
+                                  removeUserTemplate(
+                                    template.id,
+                                    template.updatedAt,
+                                  ),
                                 );
                               } catch (error) {
                                 setNotice((error as Error).message);
@@ -3584,21 +3673,30 @@ export default function Studio() {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
+          const request = ++importRequest.current;
+          const target = ref.current,
+            targetId = activeIdRef.current;
           try {
             if (file.size > 22000000) throw new Error("文件过大。");
-            const text = await file.text();
-            if (file.name.endsWith(".json")) {
+            if (!/\.(json|md|txt)$/i.test(file.name))
+              throw new Error("请选择 JSON、Markdown 或 TXT 文件。");
+            const text = (await file.text()).replace(/^\uFEFF/, "");
+            if (request !== importRequest.current) return;
+            if (target !== ref.current || targetId !== activeIdRef.current)
+              throw new Error("简历已切换或修改，已取消导入，请重新选择文件。");
+            if (/\.json$/i.test(file.name)) {
               // 备份文件当成一份新简历，不覆盖当前这份
               importDoc(readResume(JSON.parse(text)));
             } else {
               historyUpdate({
-                ...doc,
-                lines: parseMarkdown(text, doc.lines),
+                ...target,
+                lines: parseMarkdown(text, target.lines),
               });
               setNotice("已导入正文，原来的内容可通过撤销恢复。");
             }
           } catch (error) {
-            setNotice((error as Error).message);
+            if (request === importRequest.current)
+              setNotice((error as Error).message);
           }
         }}
       />
@@ -3627,10 +3725,11 @@ export default function Studio() {
               void freeApi.current?.print();
               return;
             }
+            const stillCurrent = printTarget();
             requestAnimationFrame(() => {
               requestAnimationFrame(() => {
                 try {
-                  printResume(ref.current.name);
+                  if (stillCurrent()) printResume(ref.current.name);
                 } catch {
                   setNotice("无法打开打印窗口，请稍后重试。");
                 }
