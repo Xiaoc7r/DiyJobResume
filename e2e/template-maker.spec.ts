@@ -7,6 +7,41 @@ const read = async (page: import("@playwright/test").Page) => {
     return lib.items.find((x: any) => x.id === lib.activeId).doc;
   });
 };
+test("pagehide flushes the last template edit and separates work in progress", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.getByRole("tab", { name: "模板制造", exact: true });
+  const name = page.getByLabel("模板名称", { exact: true });
+  await open.click();
+  await name.fill("已发布");
+  await page.getByRole("button", { name: "保存模板", exact: true }).click();
+  const edit = page.getByRole("button", {
+    name: "编辑模板 已发布",
+    exact: true,
+  });
+  await expect(edit).toBeVisible();
+  await open.click();
+  await name.fill("未发布草稿");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("diyjobresume.template-draft.v1")!)
+          .name,
+    ),
+  ).toBe("未发布草稿");
+  const simple = page.getByRole("tab", { name: "简单编辑", exact: true });
+  await simple.click();
+  await edit.click();
+  await name.fill("旧模板修改中");
+  await simple.click();
+  await open.click();
+  await expect(name).toHaveValue("未发布草稿");
+  await simple.click();
+  await edit.click();
+  await expect(name).toHaveValue("旧模板修改中");
+});
 test("template workshop edits bright regions live and applies only heading and header styles", async ({
   page,
 }) => {

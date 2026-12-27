@@ -74,6 +74,39 @@ test("custom headings follow source edits and generated pages shrink without del
   await expect(papers).toHaveCount(1);
 });
 
+test("free PDF keeps source pages beyond the editable canvas limit", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("diyjobresume.pdfDestination.seen", "1");
+    window.print = () => {
+      const papers = document.querySelectorAll(".free-print .resume-paper");
+      document.body.dataset.printCount = String(papers.length);
+      document.body.dataset.last = papers[papers.length - 1]?.textContent ?? "";
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+  await page.goto("/");
+  await mode(page, "自由模式").click();
+  await expect(page.locator(".free-canvas-host")).toBeVisible();
+  await mode(page, "Markdown").click();
+  await source(page).fill("经历\n".repeat(1150) + "结束标记");
+  const papers = page.locator(".paper-workspace .resume-paper");
+  await expect(papers.nth(20)).toBeAttached();
+  const count = await papers.count();
+  await mode(page, "自由模式").click();
+  await expect(page.locator(".free-canvas-host")).toBeVisible();
+  await page
+    .locator(".app-header")
+    .getByRole("button", { name: "导出 PDF" })
+    .click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-print-count",
+    String(count),
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-last", /结束标记/);
+});
+
 test("the header format aligns both left edges and workshop text styles apply on save without leaking", async ({
   page,
 }) => {

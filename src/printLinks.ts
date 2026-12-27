@@ -19,6 +19,60 @@ function hidePrintOverlays() {
   return () => restore.forEach((reset) => reset());
 }
 
+// A contact may cross inline styles, but not a column, explicit link or line break.
+function contactRuns(row: Element) {
+  const runs: Text[][] = [];
+  let current: Text[] = [];
+  function visit(node: Node) {
+    if (node instanceof Text) {
+      if (!current.length) runs.push(current);
+      current.push(node);
+    } else if (node instanceof Element) {
+      if (node.matches("a, code, br")) {
+        current = [];
+        return;
+      }
+      const cell = node.classList.contains("entry-cell");
+      if (cell) current = [];
+      node.childNodes.forEach(visit);
+      if (cell) current = [];
+    }
+  }
+  visit(row);
+  return runs;
+}
+
+function linkContactRun(run: Text[], originals: Map<HTMLElement, Text>) {
+  const links = contactLinks(run.map((node) => node.data).join(""));
+  if (!links.length) return;
+  let base = 0,
+    cursor = 0;
+  for (const text of run) {
+    const end = base + text.length;
+    while (cursor < links.length && links[cursor].lastIndex <= base) cursor++;
+    if (cursor === links.length) break;
+    let span: HTMLSpanElement | undefined;
+    let offset = 0;
+    for (let i = cursor; i < links.length && links[i].index < end; i++) {
+      const { index, lastIndex, url } = links[i];
+      const start = Math.max(0, index - base);
+      const stop = Math.min(text.length, lastIndex - base);
+      span ??= document.createElement("span");
+      const a = document.createElement("a");
+      a.href = url;
+      a.textContent = text.data.slice(start, stop);
+      a.style.cssText = "color:inherit; text-decoration:none; font:inherit";
+      span.append(text.data.slice(offset, start), a);
+      offset = stop;
+    }
+    base = end;
+    if (!span) continue;
+    span.append(text.data.slice(offset));
+    originals.set(span, text);
+    text.replaceWith(span);
+  }
+}
+
 // Printed anchors become PDF URI annotations. Restore the original text nodes
 // after printing so these automatic links never enter the saved Markdown.
 export function installPrintLayout() {
@@ -37,30 +91,10 @@ export function installPrintLayout() {
     );
     if (!root) return;
     restoreOverlays = hidePrintOverlays();
-    const nodes: Text[] = [];
     for (const row of root.querySelectorAll(".resume-paper .flow-row")) {
-      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (node instanceof Text && !node.parentElement?.closest("a, code"))
-          nodes.push(node);
+      for (const run of contactRuns(row)) {
+        linkContactRun(run, originals);
       }
-    }
-    for (const text of nodes) {
-      const links = contactLinks(text.data);
-      if (!links.length) continue;
-      const span = document.createElement("span");
-      let offset = 0;
-      for (const { index, lastIndex, url } of links) {
-        const a = document.createElement("a");
-        a.href = url;
-        a.textContent = text.data.slice(index, lastIndex);
-        a.style.cssText = "color:inherit; text-decoration:none; font:inherit";
-        span.append(text.data.slice(offset, index), a);
-        offset = lastIndex;
-      }
-      span.append(text.data.slice(offset));
-      originals.set(span, text);
-      text.replaceWith(span);
     }
   };
   window.addEventListener("beforeprint", prepare);

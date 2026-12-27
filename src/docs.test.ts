@@ -25,6 +25,25 @@ afterEach(() => {
 });
 
 describe("resume library", () => {
+  it("keeps independent edits after a reload reorders serialized document fields", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const { library } = loadLibrary();
+    const entry = library.items[0];
+    const { lines, ...rest } = entry.doc;
+    entry.doc = { lines, ...rest };
+    library.items.push({ ...entry, id: "other" });
+    store.setItem(DOCS_KEY, JSON.stringify(library));
+    const local = loadLibrary().library;
+    const remote = structuredClone(library);
+    remote.items[1].name = "另一个窗口";
+    store.setItem(DOCS_KEY, JSON.stringify(remote));
+    local.items[0].name = "当前窗口";
+    expect(saveLibrary(local).items.map((item) => item.name)).toEqual([
+      "当前窗口",
+      "另一个窗口",
+    ]);
+  });
   it("merges another tab's independent draft edits and keeps local edits", () => {
     const store = memoryStorage();
     vi.stubGlobal("localStorage", store);

@@ -261,11 +261,13 @@ const prefixes: Record<Kind, string> = {
 };
 const headingKinds = ["name", "section", "entry", "h4", "h5", "h6"] as const;
 
+export const maxResumeChars = 150000;
+export const maxResumeLines = 2000;
 export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
-  if (source.length > 150000)
+  if (source.length > maxResumeChars)
     throw new Error("内容过长，请控制在 15 万字以内。");
   const rows = source.replace(/\r\n?/g, "\n").split("\n");
-  if (rows.length > 2000)
+  if (rows.length > maxResumeLines)
     throw new Error("内容超过 2000 行，请拆分为不同简历。");
   const parsed = rows.map((row): Omit<Line, "id" | "align"> => {
     const m = /^(#{1,6})[ \t](.*)$/.exec(row);
@@ -291,9 +293,19 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
   });
   const result = new Array<Line>(parsed.length);
   const reuseLayout = (index: number, existing: Line) => {
+    const row = parsed[index];
+    // Pagination uses row identity to distinguish unchanged fragments from stale ones.
+    if (
+      row.kind === existing.kind &&
+      row.text === existing.text &&
+      row.order === existing.order
+    ) {
+      result[index] = existing;
+      return;
+    }
     result[index] = {
       id: existing.id,
-      ...parsed[index],
+      ...row,
       ...(existing.align ? { align: existing.align } : {}),
     };
   };
@@ -550,6 +562,14 @@ const numeric = (v: unknown, d: number, min: number, max: number) =>
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 const hex = (v: unknown, d: string) =>
   typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d;
+function ensureEditable(lines: Line[]) {
+  if (!lines.length) lines.push({ id: uid(), kind: "text", text: "" });
+  if (
+    lines.length > maxResumeLines ||
+    toMarkdown(lines).length > maxResumeChars
+  )
+    throw new Error("备份内容过长。");
+}
 export function readResume(raw: unknown): Resume {
   if (!raw || typeof raw !== "object")
     throw new Error("这不是有效的简历备份。");
@@ -592,9 +612,14 @@ export function readResume(raw: unknown): Resume {
         ),
       );
     }
+    ensureEditable(doc.lines);
     return doc;
   }
-  if (r.version !== 2 || !Array.isArray(r.lines) || r.lines.length > 2000)
+  if (
+    r.version !== 2 ||
+    !Array.isArray(r.lines) ||
+    r.lines.length > maxResumeLines
+  )
     throw new Error("备份格式或版本不支持。");
   const doc = initialResume("blank"),
     seen = new Set<string>();
@@ -623,7 +648,7 @@ export function readResume(raw: unknown): Resume {
         : {}),
     };
   });
-  if (toMarkdown(doc.lines).length > 150000) throw new Error("备份内容过长。");
+  ensureEditable(doc.lines);
   const s = r.settings || {},
     d = doc.settings;
   d.customCss =

@@ -5,6 +5,8 @@ import type { TemplateStyle } from "./templateStyle";
 
 export const TEMPLATES_KEY = "diyjobresume.templates.v1";
 export const MAKER_DRAFT_KEY = "diyjobresume.template-draft.v1";
+export const draftKey = (id?: string) =>
+  id ? MAKER_DRAFT_KEY + "." + id : MAKER_DRAFT_KEY;
 export interface UserTemplate extends TemplateStyle {
   settings: Settings;
   draft: Resume;
@@ -44,37 +46,63 @@ export function readUserTemplate(raw: unknown): UserTemplate {
     ...style,
     settings,
     draft,
-    updatedAt: Number(data.updatedAt) || Date.now(),
+    updatedAt: Number(data.updatedAt) || 0,
     previewLabels: readPreviewLabels(data.previewLabels),
   };
 }
+function readLibrary() {
+  const raw = localStorage.getItem(TEMPLATES_KEY);
+  const data: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(data)) throw new Error("无法读取模板列表，原数据已保留。");
+  const items: UserTemplate[] = [],
+    unsupported: unknown[] = [];
+  for (const entry of data) {
+    try {
+      items.push(readUserTemplate(entry));
+    } catch {
+      // Preserve unsupported versions when saving a different template.
+      unsupported.push(entry);
+    }
+  }
+  return { items, unsupported };
+}
 export function loadUserTemplates(): UserTemplate[] {
   try {
-    const data = JSON.parse(localStorage.getItem(TEMPLATES_KEY) || "[]");
-    if (!Array.isArray(data)) return [];
-    return data.flatMap((raw) => {
-      try {
-        return [readUserTemplate(raw)];
-      } catch {
-        return [];
-      }
-    });
+    return readLibrary().items;
   } catch {
     return [];
   }
 }
-export function saveUserTemplate(template: UserTemplate) {
-  const valid = readUserTemplate(template);
-  const items = [
-    valid,
-    ...loadUserTemplates().filter((item) => item.id !== valid.id),
-  ];
-  localStorage.setItem(TEMPLATES_KEY, JSON.stringify(items));
-  return items;
+function updateLibrary(
+  id: string,
+  expected: number | null | undefined,
+  value?: UserTemplate,
+) {
+  const { items, unsupported } = readLibrary();
+  const previous = items.find((item) => item.id === id);
+  if (expected !== undefined && (previous?.updatedAt ?? null) !== expected)
+    throw new Error("模板已在其他页面修改或删除，请刷新后重试。");
+  const next = items.filter((item) => item.id !== id);
+  if (value) {
+    if (previous)
+      value.updatedAt = Math.max(value.updatedAt, previous.updatedAt + 1);
+    next.unshift(value);
+  }
+  localStorage.setItem(
+    TEMPLATES_KEY,
+    JSON.stringify([...next, ...unsupported]),
+  );
+  return next;
 }
-export function removeUserTemplate(id: string) {
-  const items = loadUserTemplates().filter((item) => item.id !== id);
-  localStorage.setItem(TEMPLATES_KEY, JSON.stringify(items));
+export function saveUserTemplate(
+  template: UserTemplate,
+  expected?: number | null,
+) {
+  return updateLibrary(template.id, expected, readUserTemplate(template));
+}
+export function removeUserTemplate(id: string, expected?: number) {
+  const items = updateLibrary(id, expected);
+  localStorage.removeItem(draftKey(id));
   return items;
 }
 export function applyUserTemplate(doc: Resume, template: UserTemplate): Resume {

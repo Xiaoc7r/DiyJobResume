@@ -34,7 +34,7 @@ import type { WorkshopArt } from "./scenePreview";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import type { TemplateZone } from "./TemplateDecorations";
 import {
-  MAKER_DRAFT_KEY,
+  draftKey,
   newTemplateId,
   readPreviewLabels,
   saveUserTemplate,
@@ -131,46 +131,31 @@ function initialDraft(editing?: UserTemplate) {
         regions?: typeof defaultAreas;
         frames?: Frames;
         labels?: Record<string, string>;
+        revision?: number;
       }
     | undefined;
-  if (!editing)
-    try {
-      stored =
-        JSON.parse(localStorage.getItem(MAKER_DRAFT_KEY) || "null") ||
-        undefined;
-    } catch {}
+  try {
+    stored =
+      JSON.parse(localStorage.getItem(draftKey(editing?.id)) || "null") ||
+      undefined;
+    if (
+      !stored?.doc ||
+      typeof stored.name !== "string" ||
+      typeof stored.id !== "string" ||
+      (editing &&
+        (stored.id !== editing.id || stored.revision !== editing.updatedAt))
+    )
+      stored = undefined;
+  } catch {}
   let doc: Resume;
   try {
-    doc = editing
-      ? structuredClone(editing.draft)
-      : stored?.doc
-        ? readResume(stored.doc)
-        : {
-            version: 2,
-            name: "我的模板",
-            template: "blue",
-            lines: [],
-            pictures: [],
-            settings: {
-              ...defaultSettings(),
-              accent: "#000000",
-              color: "#000000",
-              top: 30,
-              bottom: 30,
-              left: 42,
-              right: 42,
-            },
-            freeform: {
-              version: 1,
-              base: "flow",
-              source: "",
-              sourceDesign: {},
-              pages: [blankFreePage()],
-            },
-          };
+    if (stored) doc = readResume(stored.doc);
+    else if (editing) doc = structuredClone(editing.draft);
+    else return initialDraftFresh();
   } catch {
+    if (!editing) return initialDraftFresh();
     stored = undefined;
-    return initialDraftFresh();
+    doc = structuredClone(editing.draft);
   }
   doc.lines = sampleDocumentLines();
   doc.pictures = [];
@@ -209,22 +194,23 @@ function initialDraft(editing?: UserTemplate) {
           ? "header"
           : "section",
     }));
-  const savedFrames: Frames | undefined = editing
-    ? {
-        header: editing.headerFrame && {
-          ...editing.headerFrame,
-          role: "header",
-        },
-        section: { ...editing.sectionFrame, role: "section" },
-      }
-    : stored?.frames;
+  const savedFrames: Frames | undefined =
+    editing && !stored
+      ? {
+          header: editing.headerFrame && {
+            ...editing.headerFrame,
+            role: "header",
+          },
+          section: { ...editing.sectionFrame, role: "section" },
+        }
+      : stored?.frames;
   return {
     doc,
-    name: editing?.name || stored?.name || "我的模板",
+    name: stored?.name || editing?.name || "我的模板",
     id: editing?.id || stored?.id || newTemplateId(),
-    regions: editing?.regions || stored?.regions || defaultAreas,
+    regions: stored?.regions || editing?.regions || defaultAreas,
     frames: savedFrames,
-    labels: readPreviewLabels(editing?.previewLabels || stored?.labels),
+    labels: readPreviewLabels(stored?.labels || editing?.previewLabels),
   };
 }
 function initialDraftFresh() {
@@ -335,6 +321,7 @@ export function TemplateMaker({
   const current = useRef({ doc, name, id, areas, labels });
   current.current = { doc, name, id, areas, labels };
   const saved = useRef(false),
+    mounted = useRef(true),
     savingNow = useRef(false),
     measureHost = useRef<HTMLDivElement>(null),
     frames = useRef(initial.frames);
@@ -544,13 +531,16 @@ export function TemplateMaker({
     section?.width,
     section?.height,
   ]);
+  const draftOwner = () =>
+    editing?.id === current.current.id ? editing : undefined;
   const persist = () => {
     if (saved.current) return;
     try {
       localStorage.setItem(
-        MAKER_DRAFT_KEY,
+        draftKey(draftOwner()?.id),
         JSON.stringify({
           ...current.current,
+          revision: draftOwner()?.updatedAt,
           regions: current.current.areas,
           frames: frames.current,
         }),
@@ -563,7 +553,15 @@ export function TemplateMaker({
     const timer = setTimeout(persist, 250);
     return () => clearTimeout(timer);
   }, [doc, name, id, areas, labels]);
-  useEffect(() => () => persist(), []);
+  useEffect(() => {
+    mounted.current = true;
+    window.addEventListener("pagehide", persist);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, []);
   const travel = (back: boolean) => {
     const from = back ? history.current.past : history.current.future,
       to = back ? history.current.future : history.current.past,
@@ -586,30 +584,44 @@ export function TemplateMaker({
     try {
       apiRef.current?.flush();
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      if (!mounted.current) return;
       const currentFrame = frames.current;
       if (!currentFrame?.header || !currentFrame.section)
         throw new Error("画布还未准备好，请稍后再保存。");
-      const draft = current.current.doc;
+      const pending = { ...current.current };
+      const draft = pending.doc;
       const value: UserTemplate = {
         version: 1,
-        id: current.current.id,
-        name: current.current.name.trim() || "我的模板",
-        regions: current.current.areas,
+        id: pending.id,
+        name: pending.name.trim() || "我的模板",
+        regions: pending.areas,
         headerFrame: currentFrame.header,
         sectionFrame: currentFrame.section,
         slots: appearanceSlots(draft.settings, draft.freeform?.sourceDesign),
-        previewLabels: current.current.labels,
+        previewLabels: pending.labels,
         drawings: draft.freeform!,
         settings: draft.settings,
         draft,
         updatedAt: Date.now(),
       };
       await buildTemplateArt(value);
-      const items = saveUserTemplate(value);
+      if (!mounted.current) return;
+      const latest = current.current;
+      if (
+        pending.id !== latest.id ||
+        pending.doc !== latest.doc ||
+        pending.name !== latest.name ||
+        pending.areas !== latest.areas ||
+        pending.labels !== latest.labels
+      )
+        throw new Error("模板已修改，请重新保存最新内容。");
+      const owner = draftOwner();
+      const items = saveUserTemplate(value, owner?.updatedAt ?? null);
       saved.current = true;
-      localStorage.removeItem(MAKER_DRAFT_KEY);
+      localStorage.removeItem(draftKey(owner?.id));
       onSaved(items, items.find((item) => item.id === value.id)!);
     } catch (err) {
+      if (!mounted.current) return;
       onNotice(
         err instanceof DOMException && err.name === "QuotaExceededError"
           ? "本机空间不足，请减少图片大小后重试。"
@@ -617,7 +629,7 @@ export function TemplateMaker({
       );
     } finally {
       savingNow.current = false;
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
   const controls = (
