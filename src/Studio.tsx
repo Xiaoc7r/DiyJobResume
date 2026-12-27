@@ -364,6 +364,8 @@ function Editable({
   const renderedHtml = useRef("");
   const text = piece.line.text.slice(piece.start, piece.end);
   const html = lineHtml(piece.line, text, template);
+  // Frame geometry changes independently of the editable text and inline tags.
+  const tags = design?.tags;
   useLayoutEffect(() => {
     const row = el.current;
     // Keep the browser's edit intact until the new pagination is ready to read it.
@@ -380,9 +382,9 @@ function Editable({
     row.querySelectorAll<HTMLElement>("code").forEach((code, i) => {
       code.dataset.freeTag = String(i);
       code.removeAttribute("style");
-      applySourceContentStyle(code, design?.tags?.[i]);
+      applySourceContentStyle(code, tags?.[i]);
     });
-  }, [html, text, stale, design]);
+  }, [html, text, stale, tags]);
   const flush = () => {
     if (el.current && !composing.current) onChange(editableText(el.current));
   };

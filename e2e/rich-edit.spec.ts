@@ -350,12 +350,23 @@ test("export stops if the document changes while print layout is pending", async
 
 test("typing in one row leaves untouched Markdown intact", async ({ page }) => {
   await seed(page, "__保留原来的写法__\n下方");
+  const unchanged = await page
+    .locator(".paper-workspace strong")
+    .elementHandle();
   await select(page, 1, 2, 1, 2);
   await page.keyboard.insertText("!");
+  await expect(page.locator(".paper-workspace [data-edit]").last()).toHaveText(
+    "下方!",
+  );
+  expect(await unchanged!.evaluate((node) => node.isConnected)).toBe(true);
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   await expect(page.getByLabel("Markdown 简历内容")).toHaveValue(
     "__保留原来的写法__\n下方!",
   );
+  await page
+    .getByLabel("Markdown 简历内容")
+    .fill("__保留原来的写法__\n下方更新");
+  expect(await unchanged!.evaluate((node) => node.isConnected)).toBe(true);
 });
 
 test("paper Enter splits at the caret and continues an ordered list", async ({

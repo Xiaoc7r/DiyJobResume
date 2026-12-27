@@ -293,9 +293,19 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
   });
   const result = new Array<Line>(parsed.length);
   const reuseLayout = (index: number, existing: Line) => {
+    const row = parsed[index];
+    // Pagination uses row identity to distinguish unchanged fragments from stale ones.
+    if (
+      row.kind === existing.kind &&
+      row.text === existing.text &&
+      row.order === existing.order
+    ) {
+      result[index] = existing;
+      return;
+    }
     result[index] = {
       id: existing.id,
-      ...parsed[index],
+      ...row,
       ...(existing.align ? { align: existing.align } : {}),
     };
   };

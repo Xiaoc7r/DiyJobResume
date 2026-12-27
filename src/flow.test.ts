@@ -77,8 +77,9 @@ describe("continuous document", () => {
   it("keeps stable line ids after an inserted source line", () => {
     const a = parseMarkdown("# 名字\n## 教育\n学校");
     const b = parseMarkdown("# 名字\n联系方式\n## 教育\n学校", a);
-    expect(b[2].id).toBe(a[1].id);
-    expect(b[3].id).toBe(a[2].id);
+    expect(b[0]).toBe(a[0]);
+    expect(b[2]).toBe(a[1]);
+    expect(b[3]).toBe(a[2]);
   });
   it("allocates IDs only for added rows and retains explicit alignment", () => {
     const previous = parseMarkdown("# 名字\n1. 要点\n## 教育");
@@ -91,6 +92,7 @@ describe("continuous document", () => {
         previous.map((line) => line.id),
       );
       expect(lines[1]).toMatchObject({ order: 2, align: "right" });
+      expect(previous[1].order).toBe(1);
     } finally {
       randomUUID.mockRestore();
     }
