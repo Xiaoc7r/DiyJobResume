@@ -33,13 +33,22 @@ export function ExportReview({
   onClose,
   onLocate,
   onContinue,
+  failure,
+  diagnostic,
+  onRetry,
+  onBackup,
 }: {
   issues: ExportIssue[];
   showDestinationTip: boolean;
   onClose: () => void;
   onLocate: (issue: ExportIssue) => void;
   onContinue: () => void;
+  failure?: string;
+  diagnostic?: string;
+  onRetry: () => void;
+  onBackup: () => void;
 }) {
+  const [copy, setCopy] = useState("复制诊断信息");
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -51,7 +60,9 @@ export function ExportReview({
   return (
     <div className="export-review-backdrop" onClick={onClose}>
       <section
-        className={issues.length ? "export-review" : "export-review pdf-tip"}
+        className={
+          issues.length || failure ? "export-review" : "export-review pdf-tip"
+        }
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-review-title"
@@ -59,6 +70,11 @@ export function ExportReview({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+            e.preventDefault();
+            onRetry();
+            return;
+          }
           if (e.key === "Escape") onClose();
           if (e.key !== "Tab") return;
           const buttons = [
@@ -75,9 +91,14 @@ export function ExportReview({
         }}
       >
         <h2 id="export-review-title">
-          {issues.length ? "导出前，看看这几处" : "选择目标打印机"}
+          {failure
+            ? "导出准备失败"
+            : issues.length
+              ? "导出前，看看这几处"
+              : "选择目标打印机"}
         </h2>
-        {showDestinationTip && (
+        {failure && <p role="alert">{failure}</p>}
+        {showDestinationTip && !failure && (
           <div className="pdf-destination">
             <p>{pdfDestinationHint}</p>
             <p>Microsoft Print to PDF 可能会把整页转成图片。</p>
@@ -101,13 +122,38 @@ export function ExportReview({
             </p>
           </>
         )}
+        {diagnostic && (
+          <div className="pdf-diagnostic">
+            <code>{diagnostic}</code>
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(diagnostic);
+                  setCopy("已复制");
+                } catch {
+                  setCopy("请手动选择诊断信息复制");
+                }
+              }}
+            >
+              {copy}
+            </button>
+          </div>
+        )}
         <div className="export-review-actions">
           <button onClick={onClose}>
             {issues.length ? "返回修改" : "取消"}
           </button>
-          <button className="primary" onClick={onContinue}>
-            {issues.length ? "仍然导出 PDF" : "继续导出"}
-          </button>
+          {failure && <button onClick={onBackup}>下载可编辑备份</button>}
+          {diagnostic && (
+            <button className={failure ? "primary" : ""} onClick={onRetry}>
+              重新导出
+            </button>
+          )}
+          {!failure && (
+            <button className="primary" onClick={onContinue}>
+              {issues.length ? "仍然导出 PDF" : "继续导出"}
+            </button>
+          )}
         </div>
       </section>
     </div>

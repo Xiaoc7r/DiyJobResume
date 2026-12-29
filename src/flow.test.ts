@@ -13,6 +13,7 @@ import {
   resolveDropBoundary,
   blockRange,
 } from "./flow";
+import { reconcileExample } from "./starter";
 import { inline } from "./render";
 const measure = (_: unknown, text: string) =>
   Math.max(20, Math.ceil(text.length / 20) * 20);
@@ -263,4 +264,41 @@ it("preserves explicit row alignment across Markdown changes and validated backu
   ]);
   backup.lines[0].align = "invalid";
   expect(readResume(backup).lines[0].align).toBeUndefined();
+});
+
+describe("sample decorations", () => {
+  it("keeps moved graphics and user copies, and does not mutate the undo snapshot", () => {
+    const doc = initialResume();
+    const objects = doc.freeform!.pages[0].canvas.objects;
+    objects[0].left = 300;
+    const copy = { ...objects[1], id: "my-copy", left: 230 };
+    objects.push(copy);
+    const result = reconcileExample(doc, {
+      ...doc,
+      lines: parseMarkdown("# 新简历"),
+    });
+    expect(result.freeform!.pages[0].canvas.objects).toEqual([
+      objects[0],
+      copy,
+    ]);
+    expect(objects).toHaveLength(7);
+  });
+  it("retains decoration when only the entry date changes, and removes only the deleted experience's pair", () => {
+    const doc = initialResume();
+    const entry = doc.lines.find((l) => l.text.includes("ABC信息"))!;
+    const revised = {
+      ...doc,
+      lines: doc.lines.map((l) =>
+        l === entry ? { ...l, text: l.text + "0" } : l,
+      ),
+    };
+    expect(reconcileExample(doc, revised)).toBe(revised);
+    const removed = reconcileExample(revised, {
+      ...doc,
+      lines: doc.lines.filter((l) => l !== entry),
+    });
+    const objects = removed.freeform!.pages[0].canvas.objects;
+    expect(objects).toHaveLength(4);
+    expect(objects.filter((o) => o.label === "京东.png")).toHaveLength(1);
+  });
 });

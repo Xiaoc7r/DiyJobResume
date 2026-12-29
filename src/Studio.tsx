@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -63,7 +61,7 @@ import type {
   Template,
 } from "./flow";
 import { lineHtml, editableText, rowStyle } from "./render";
-import { loadResumeFonts, resumeFonts, useResumeFont } from "./resumeFonts";
+import { resumeFonts, useResumeFont } from "./resumeFonts";
 import { ResumeFontSelect, useFontPicker } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
 import { toggleRichMark } from "./richMarks";
@@ -72,12 +70,12 @@ import { withColumns } from "./formatting";
 import { NumericInput, holdDrag, trackPointer } from "./interaction";
 import "./ui-theme.css";
 import { MarkdownNumbers } from "./MarkdownNumbers";
-import { STARTER_PAGE } from "./starter";
+import { STARTER_PAGE, reconcileExample } from "./starter";
 import { rowMeasurements } from "./paperLayout";
 import { useAppearance } from "./useAppearance";
 import { NumberField } from "./NumberField";
 import { installPrintLayout } from "./printLinks";
-import { exportFilename, printResume } from "./exportName";
+import { exportFilename } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
 import { flowPaperCount } from "./freeform";
@@ -110,18 +108,14 @@ import {
   cloneResume,
   loadLibrary,
   saveLibrary,
+  largeLibrary,
   LibraryConflictError,
   uniqueName,
 } from "./docs";
 import type { DocEntry } from "./docs";
 import { CustomCss, compileCustomCss } from "./CustomCss";
-import { checkContent, checkRendered } from "./productTools";
-import type { ExportIssue } from "./productTools";
-import {
-  ExportReview,
-  usePdfDestinationTip,
-  pdfDestinationHint,
-} from "./ExportReview";
+import { usePdfExport } from "./usePdfExport";
+import { ExportReview, pdfDestinationHint } from "./ExportReview";
 import type { FreeStudioApi } from "./FreeStudio";
 import type { FreeDocument, SourceDesign } from "./freeform";
 import {
@@ -129,7 +123,7 @@ import {
   sourceContentStyle,
   sourceFrameStyle,
 } from "./freeform";
-import { FreeLayers } from "./FreeLayers";
+import { FreeLayers, usePaperLayers } from "./FreeLayers";
 import type { LayerSvg } from "./FreeLayers";
 import { readViewPrefs, saveViewPrefs } from "./viewPrefs";
 import {
@@ -140,10 +134,11 @@ import {
   capturePaperCaret,
   restorePaperCaret,
 } from "./editorDom";
-const ProductTour = lazy(() =>
-  import("./ProductTour").then((module) => ({ default: module.ProductTour })),
-);
-const FreeStudio = lazy(() => import("./FreeStudio"));
+import { lazyPanel } from "./LazyPanel";
+const ProductTour = lazyPanel("使用指引", async () => ({
+  default: (await import("./ProductTour")).ProductTour,
+}));
+const FreeStudio = lazyPanel("自由模式", () => import("./FreeStudio"));
 const typePanelRows = (
   [
     "name",
@@ -160,14 +155,12 @@ const typePanelRows = (
   kind,
   label: kind === "text" ? "简历正文" : kindLabels[kind],
 }));
-const AgentPanel = lazy(() =>
-  import("./AgentPanel").then((module) => ({ default: module.AgentPanel })),
-);
-const TemplateMaker = lazy(() =>
-  import("./TemplateMaker").then((module) => ({
-    default: module.TemplateMaker,
-  })),
-);
+const AgentPanel = lazyPanel("排版助手", async () => ({
+  default: (await import("./AgentPanel")).AgentPanel,
+}));
+const TemplateMaker = lazyPanel("模板制造", async () => ({
+  default: (await import("./TemplateMaker")).TemplateMaker,
+}));
 
 function saveFile(name: string, content: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type })),
@@ -490,7 +483,7 @@ function AppearanceToggle() {
 
 export default function Studio() {
   useEffect(installPrintLayout, []);
-  const pdfTip = usePdfDestinationTip();
+
   const [tourOpen, setTourOpen] = useState(false);
   const helpBeacon = useHelpBeacon();
   const [boot] = useState(loadLibrary),
@@ -520,6 +513,8 @@ export default function Studio() {
     [future, setFuture] = useState<Resume[]>([]),
     lastGroup = useRef({ key: "", time: 0 });
   const { notice, setNotice, dismissNotice } = useNotice(boot.notice);
+  const saveFailed = useRef(false);
+  const warnedSize = useRef(false);
   const [saved, setSaved] = useState("已保存到本机"),
     [mode, setMode] = useState<"simple" | "md" | "free" | "maker">("simple"),
     [tab, setTab] = useState<"templates" | "modules">("templates");
@@ -567,13 +562,11 @@ export default function Studio() {
   const [cssOpen, setCssOpen] = useState(false);
   const [uploadKind, setUploadKind] = useState<"证件照" | "校徽" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
-  const [exportIssues, setExportIssues] = useState<ExportIssue[] | null>(null);
-  const [exportBusy, setExportBusy] = useState(false);
-  const exportLock = useRef(false);
   const exportButton = useRef<HTMLButtonElement>(null);
   const importRequest = useRef(0);
   const [userTemplates, setUserTemplates] = useState(loadUserTemplates);
   const [editingTemplate, setEditingTemplate] = useState<UserTemplate>();
+  const canLeaveMaker = useRef<(() => boolean) | null>(null);
   const [makerSession, setMakerSession] = useState(0);
   const [agentOpen, setAgentOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(true);
@@ -624,6 +617,13 @@ export default function Studio() {
     ],
   );
   const templateArt = useTemplateArt(view.templateStyle);
+  const paperLayers = usePaperLayers(
+    (mode === "simple" || mode === "md") && view.freeform?.base === "flow"
+      ? decoratedPages
+      : undefined,
+  );
+  const prepareArtwork = () =>
+    Promise.all([templateArt.ensure(), paperLayers.ensure()]);
   const designFor = useMemo(
     () => lineDesignResolver(view),
     [
@@ -752,6 +752,7 @@ export default function Studio() {
     setPreview(null);
     previewScroll.current = null;
     const previous = ref.current;
+    next = reconcileExample(previous, next);
     const now = Date.now();
     if (
       !group ||
@@ -924,6 +925,36 @@ export default function Studio() {
     onNotice: setNotice,
     onChange: (font) => settings({ font }),
   });
+  function reportSaveFailure(error: unknown) {
+    if (!saveFailed.current)
+      setNotice(
+        error instanceof LibraryConflictError
+          ? error.message
+          : error instanceof DOMException && error.name === "QuotaExceededError"
+            ? "本机存储空间不足，请先下载备份，再清理不用的简历。"
+            : "浏览器未能保存最新修改，请先下载备份。",
+      );
+    saveFailed.current = true;
+    setSaved("保存失败");
+  }
+  function savedLocally() {
+    saveFailed.current = false;
+    setSaved("已保存到本机");
+    if (!largeLibrary()) warnedSize.current = false;
+    else if (!warnedSize.current) {
+      warnedSize.current = true;
+      setNotice("本机简历占用空间较多，建议在「文件」中下载可编辑备份。");
+    }
+  }
+  function downloadBackup() {
+    freeApi.current?.flush();
+    saveFile(
+      exportFilename(ref.current.name, "json"),
+      JSON.stringify(ref.current, null, 2),
+      "application/json",
+    );
+    setFileMenu(false);
+  }
   // 把当前文档写回简历列表（切文档、新建、删除前也会调用一次）
   const flushSave = () => {
     freeApi.current?.flush();
@@ -945,27 +976,36 @@ export default function Studio() {
       const saved = saveLibrary({ activeId: id, items });
       docsRef.current = saved.items;
       setDocs(saved.items);
-      setSaved("已保存到本机");
+      savedLocally();
     } catch (error) {
-      setSaved("保存失败，请下载备份");
-      if (error instanceof LibraryConflictError) setNotice(error.message);
+      reportSaveFailure(error);
     }
     return docsRef.current;
   };
   useEffect(() => {
-    setSaved("保存中…");
+    if (!saveFailed.current) setSaved("保存中…");
+    let pending = true;
     const save = () => {
       try {
         flushSave();
-      } catch {
-        setSaved("保存失败，请下载备份");
+        pending = false;
+      } catch (error) {
+        reportSaveFailure(error);
       }
+    };
+    const guard = (event: BeforeUnloadEvent) => {
+      if (pending) save();
+      if (!saveFailed.current) return;
+      event.preventDefault();
+      event.returnValue = true;
     };
     const t = setTimeout(save, 400);
     window.addEventListener("pagehide", save);
+    window.addEventListener("beforeunload", guard);
     return () => {
       clearTimeout(t);
       window.removeEventListener("pagehide", save);
+      window.removeEventListener("beforeunload", guard);
     };
   }, [doc]);
 
@@ -990,12 +1030,9 @@ export default function Studio() {
       items = saved.items;
       entry = items.find((item) => item.id === entry.id)!;
     } catch (error) {
-      setSaved("保存失败，请下载备份");
-      setNotice(
-        error instanceof LibraryConflictError
-          ? error.message
-          : "无法保存，未切换或删除简历。请先下载备份。",
-      );
+      reportSaveFailure(error);
+      if (!(error instanceof LibraryConflictError))
+        setNotice("无法保存，未切换或删除简历。请先下载备份。");
       return false;
     }
     const stayInFree = entry.doc.freeform && mode === "free";
@@ -1003,7 +1040,7 @@ export default function Studio() {
       pendingSimpleCaret.current =
       pendingCaret.current =
         null;
-    setExportIssues(null);
+    pdf.close();
     if (stayInFree) rememberFreeEntry(entry.id, entry.doc);
     else freeEntryLayout.current = null;
     setMode(stayInFree ? "free" : "simple");
@@ -1022,7 +1059,7 @@ export default function Studio() {
     setSelected("");
     setDocMenu(false);
     setConfirmDelete(false);
-    setSaved("已保存到本机");
+    savedLocally();
     return true;
   };
   const openDoc = (id: string) => {
@@ -1092,7 +1129,7 @@ export default function Studio() {
       ) {
         e.preventDefault();
         if (mode === "maker") setNotice("请先保存模板，再导出简历。");
-        else if (!e.repeat && !exportIssues) exportButton.current?.click();
+        else if (!e.repeat && !pdf.review) exportButton.current?.click();
         return;
       }
       if (
@@ -1108,7 +1145,7 @@ export default function Studio() {
         else undo();
       }
       if (e.key === "Escape") {
-        setExportIssues(null);
+        pdf.close();
         setModal(null);
         setArmed("");
         setPicSelection("");
@@ -1964,7 +2001,11 @@ export default function Studio() {
       });
     } catch (e) {
       setNotice(
-        e instanceof Error ? e.message : "自由模式未能打开，原简历已保留。",
+        e instanceof Error &&
+          !(e instanceof TypeError) &&
+          !(e instanceof DOMException)
+          ? e.message
+          : "自由模式未能加载。请检查网络后重试，原简历已保留。",
       );
     } finally {
       setFreeEntering(false);
@@ -2210,9 +2251,8 @@ export default function Studio() {
         )}
         {view.freeform?.base === "flow" && !options.hideDecorations && (
           <FreeLayers
-            page={decoratedPages?.[page]}
             plane="background"
-            ready={options.layers}
+            ready={options.layers ?? paperLayers.forPage(page)}
           />
         )}
         {pieces.map((piece) => (
@@ -2361,9 +2401,8 @@ export default function Studio() {
         ))}
         {view.freeform?.base === "flow" && !options.hideDecorations && (
           <FreeLayers
-            page={decoratedPages?.[page]}
             plane="foreground"
-            ready={options.layers}
+            ready={options.layers ?? paperLayers.forPage(page)}
           />
         )}
       </article>
@@ -2383,6 +2422,8 @@ export default function Studio() {
   const changeMode = (next: "simple" | "md" | "free" | "maker") => {
     if (next === mode) return;
     freeApi.current?.flush();
+    if (mode === "maker" && canLeaveMaker.current && !canLeaveMaker.current())
+      return;
     if (next === "maker") {
       openMaker();
       return;
@@ -2397,20 +2438,19 @@ export default function Studio() {
       } else void enterFree();
     } else setMode(next);
   };
-  function requestFreePrint() {
-    if (pdfTip.unseen) setExportIssues([]);
-    else void freeApi.current?.print();
-  }
-  function printTarget() {
-    const source = ref.current,
-      root = workspace.current;
-    return () => {
-      if (root && workspace.current === root && ref.current === source)
-        return true;
-      setNotice("简历或模式已变化，请重新导出。");
-      return false;
-    };
-  }
+  const pdf = usePdfExport({
+    mode,
+    activeId,
+    doc: ref,
+    workspace,
+    freeApi,
+    prepareArtwork,
+    cancelPreview,
+    onNotice: setNotice,
+    dismissNotice,
+    saveFailed,
+    pageCount,
+  });
   const renderModeTabs = () => (
     <div className="mode-tabs" role="tablist" aria-label="编辑方式">
       {(
@@ -2439,52 +2479,50 @@ export default function Studio() {
       style={{ width: rightWidth, minWidth: rightWidth }}
       aria-label="排版助手"
     >
-      <Suspense
+      <AgentPanel
+        back={() => setAgentOpen(false)}
         fallback={
           <div role="status" className="agent-panel">
             载入中…
           </div>
         }
-      >
-        <AgentPanel
-          key={activeId}
-          docked
-          doc={doc}
-          docId={activeId}
-          pageCount={pages.length}
-          onApply={(next, base) => {
-            if (activeIdRef.current !== activeId || ref.current !== base)
-              return false;
-            historyUpdate(next);
-            return true;
-          }}
-          onPreview={(next) => {
-            if (activeIdRef.current !== activeId) return;
-            pinnedPreview.current = false;
-            previewScroll.current = workspace.current?.scrollTop ?? 0;
-            previewReveal.current = false;
-            setPreview({
-              key: "agent",
-              doc: next,
-              ids: [],
-              label: "排版助手建议",
-              kind: "agent",
-            });
-          }}
-          onClearPreview={() => {
-            agentPreviewApi.current = null;
-            setPreview(null);
-            previewScroll.current = null;
-          }}
-          registerPreviewApi={registerAgentPreview}
-          onClose={() => {
-            agentPreviewApi.current = null;
-            setPreview(null);
-            setAgentOpen(false);
-            setLibraryOpen(true);
-          }}
-        />
-      </Suspense>
+        key={activeId}
+        docked
+        doc={doc}
+        docId={activeId}
+        pageCount={pages.length}
+        onApply={(next, base) => {
+          if (activeIdRef.current !== activeId || ref.current !== base)
+            return false;
+          historyUpdate(next);
+          return true;
+        }}
+        onPreview={(next) => {
+          if (activeIdRef.current !== activeId) return;
+          pinnedPreview.current = false;
+          previewScroll.current = workspace.current?.scrollTop ?? 0;
+          previewReveal.current = false;
+          setPreview({
+            key: "agent",
+            doc: next,
+            ids: [],
+            label: "排版助手建议",
+            kind: "agent",
+          });
+        }}
+        onClearPreview={() => {
+          agentPreviewApi.current = null;
+          setPreview(null);
+          previewScroll.current = null;
+        }}
+        registerPreviewApi={registerAgentPreview}
+        onClose={() => {
+          agentPreviewApi.current = null;
+          setPreview(null);
+          setAgentOpen(false);
+          setLibraryOpen(true);
+        }}
+      />
     </aside>
   );
   return (
@@ -2585,6 +2623,9 @@ export default function Studio() {
           role="status"
         >
           {saved}
+          {saved.includes("失败") && (
+            <button onClick={downloadBackup}>下载备份</button>
+          )}
         </span>
         <div className="header-actions">
           <AppearanceToggle />
@@ -2674,17 +2715,18 @@ export default function Studio() {
             </button>
             {fileMenu && (
               <div className="file-menu">
-                <button
-                  onClick={() => {
-                    freeApi.current?.flush();
-                    saveFile(
-                      exportFilename(doc.name, "json"),
-                      JSON.stringify(ref.current, null, 2),
-                      "application/json",
-                    );
-                    setFileMenu(false);
-                  }}
-                >
+                {pdf.lastFailure && (
+                  <button
+                    onClick={() => {
+                      setFileMenu(false);
+                      pdf.reopen();
+                    }}
+                  >
+                    <HelpCircle size={15} />
+                    上次导出问题
+                  </button>
+                )}
+                <button onClick={downloadBackup}>
                   <Download size={15} />
                   下载可编辑备份
                 </button>
@@ -2717,82 +2759,14 @@ export default function Studio() {
             className="primary"
             title={pdfDestinationHint}
             ref={exportButton}
-            disabled={exportBusy || !!fontPicker.pending || mode === "maker"}
-            onClick={async () => {
-              if (mode === "free") {
-                requestFreePrint();
-                return;
-              }
-              if (exportLock.current) return;
-              exportLock.current = true;
-              setExportBusy(true);
-              try {
-                (document.activeElement as HTMLElement)?.blur();
-                cancelPreview();
-                const stillCurrent = printTarget();
-                await new Promise((resolve) =>
-                  requestAnimationFrame(() => requestAnimationFrame(resolve)),
-                );
-                if (!stillCurrent()) return;
-                if (ref.current.freeform?.base === "flow") {
-                  const { sceneSvg } = await import("./freeScene");
-                  await Promise.all(
-                    ref.current.freeform.pages.flatMap((p, index) => {
-                      const decorated = pageWithTemplateArt(
-                        ref.current,
-                        p,
-                        index,
-                      )!;
-                      return [
-                        sceneSvg(decorated, "background"),
-                        sceneSvg(decorated, "foreground"),
-                      ];
-                    }),
-                  );
-                }
-                let timeout: ReturnType<typeof setTimeout> | undefined;
-                const fontsReady = await Promise.race([
-                  loadResumeFonts(
-                    ref.current.settings.font,
-                    ref.current.templateStyle?.slots,
-                  )
-                    .then(() => document.fonts.ready)
-                    .then(
-                      () => true,
-                      () => false,
-                    ),
-                  new Promise<boolean>((resolve) => {
-                    timeout = setTimeout(() => resolve(false), 5000);
-                  }),
-                ]);
-                clearTimeout(timeout);
-                await new Promise((resolve) =>
-                  requestAnimationFrame(() => requestAnimationFrame(resolve)),
-                );
-                if (!stillCurrent()) return;
-                const root = workspace.current;
-                const issues = checkContent(
-                  ref.current,
-                  root?.querySelectorAll(".resume-paper").length ?? 1,
-                );
-                if (root) issues.push(...checkRendered(root));
-                if (!fontsReady || document.fonts.status !== "loaded")
-                  issues.push({
-                    message:
-                      "字体仍在加载，导出效果可能与最终排版不同。可稍后重试。",
-                  });
-                if (issues.length || pdfTip.unseen) setExportIssues(issues);
-                else printResume(ref.current.name);
-              } catch {
-                setNotice("导出准备失败，请稍后重试。");
-              } finally {
-                exportLock.current = false;
-                setExportBusy(false);
-              }
-            }}
+            aria-busy={!!pdf.progress}
+            disabled={
+              !!pdf.progress || !!fontPicker.pending || mode === "maker"
+            }
+            onClick={() => void pdf.request()}
           >
             <Download size={16} />
-            {exportBusy ? "准备导出…" : "导出 PDF"}
+            {pdf.progress || "导出 PDF"}
           </button>
         </div>
         <NoticeToast notice={notice} onDismiss={dismissNotice} />
@@ -2824,100 +2798,101 @@ export default function Studio() {
         </button>
       )}
       {mode === "maker" ? (
-        <Suspense fallback={<FreeLoading mode="模板制造" />}>
-          <TemplateMaker
-            key={makerSession}
-            sourceLines={doc.lines}
-            editing={editingTemplate}
-            modeTabs={renderModeTabs()}
-            apiRef={freeApi}
-            onSaved={(items, template) => {
-              const existed = userTemplates.some(
-                (item) => item.id === template.id,
-              );
-              setUserTemplates(items);
-              historyUpdate(applyUserTemplate(ref.current, template));
-              setNotice(`已${existed ? "保存" : "新建"}「${template.name}」`);
-              setMode("simple");
-              setLibraryOpen(true);
-              setTab("templates");
-              setMobile("preview");
-            }}
-            onNotice={setNotice}
-            zoom={zoom}
-            fit={autoZoom}
-            onFitZoom={setZoom}
-            onFit={() => setAutoZoom(true)}
-            onZoom={(value) => {
-              setAutoZoom(false);
-              setZoom(value);
-            }}
-            leftOpen={editorOpen}
-            rightOpen={libraryOpen}
-            onCloseLeft={() => setEditorOpen(false)}
-            onCloseRight={() => setLibraryOpen(false)}
-            onOpenLeft={() => setEditorOpen(true)}
-            onOpenRight={() => setLibraryOpen(true)}
-            onResizeLeft={resizeSidebar}
-            onNudgeLeft={(delta) =>
-              setLeftWidth((width) =>
-                Math.max(260, Math.min(window.innerWidth * 0.6, width + delta)),
-              )
-            }
-          />
-        </Suspense>
+        <TemplateMaker
+          fallback={<FreeLoading mode="模板制造" />}
+          back={() => changeMode("simple")}
+          key={makerSession}
+          canLeave={canLeaveMaker}
+          sourceLines={doc.lines}
+          editing={editingTemplate}
+          modeTabs={renderModeTabs()}
+          apiRef={freeApi}
+          onSaved={(items, template) => {
+            const existed = userTemplates.some(
+              (item) => item.id === template.id,
+            );
+            setUserTemplates(items);
+            historyUpdate(applyUserTemplate(ref.current, template));
+            setNotice(`已${existed ? "保存" : "新建"}「${template.name}」`);
+            setMode("simple");
+            setLibraryOpen(true);
+            setTab("templates");
+            setMobile("preview");
+          }}
+          onNotice={setNotice}
+          zoom={zoom}
+          fit={autoZoom}
+          onFitZoom={setZoom}
+          onFit={() => setAutoZoom(true)}
+          onZoom={(value) => {
+            setAutoZoom(false);
+            setZoom(value);
+          }}
+          leftOpen={editorOpen}
+          rightOpen={libraryOpen}
+          onCloseLeft={() => setEditorOpen(false)}
+          onCloseRight={() => setLibraryOpen(false)}
+          onOpenLeft={() => setEditorOpen(true)}
+          onOpenRight={() => setLibraryOpen(true)}
+          onResizeLeft={resizeSidebar}
+          onNudgeLeft={(delta) =>
+            setLeftWidth((width) =>
+              Math.max(260, Math.min(window.innerWidth * 0.6, width + delta)),
+            )
+          }
+        />
       ) : mode === "free" && doc.freeform ? (
-        <Suspense fallback={<FreeLoading />}>
-          <FreeStudio
-            key={activeId}
-            onRequestPrint={requestFreePrint}
-            doc={doc}
-            apiRef={freeApi}
-            modeTabs={renderModeTabs()}
-            onChange={updateFreeform}
-            onNotice={setNotice}
-            renderPaper={renderPaper}
-            sourcePageCount={pages.length}
-            sourceRows={sourceRows}
-            initialPage={lastFreePages.current.get(activeId)}
-            onPageChange={(page) => lastFreePages.current.set(activeId, page)}
-            onUndo={undo}
-            onRedo={redo}
-            canUndo={!!past.length}
-            canRedo={!!future.length}
-            onSourceText={(id, value) => updateLine(id, value)}
-            onMode={(next) => {
-              freeApi.current?.flush();
-              setMode(next);
-              setEditorOpen(true);
-            }}
-            leftOpen={editorOpen}
-            rightOpen={libraryOpen || agentOpen}
-            onCloseLeft={() => setEditorOpen(false)}
-            onCloseRight={() => {
-              setLibraryOpen(false);
-              setAgentOpen(false);
-            }}
-            onOpenLeft={() => setEditorOpen(true)}
-            onOpenRight={() => setLibraryOpen(true)}
-            rightPanel={agentOpen ? renderAgentSide() : undefined}
-            onResizeLeft={resizeSidebar}
-            onNudgeLeft={(delta) =>
-              setLeftWidth((width) =>
-                Math.max(260, Math.min(window.innerWidth * 0.6, width + delta)),
-              )
-            }
-            previewZoom={zoom}
-            fitPreview={autoZoom}
-            onFitZoom={setZoom}
-            onFitPreview={() => setAutoZoom(true)}
-            onZoomChange={(value) => {
-              setAutoZoom(false);
-              setZoom(value);
-            }}
-            onRestore={restoreFreeLayout}
-          />
-        </Suspense>
+        <FreeStudio
+          fallback={<FreeLoading />}
+          back={() => changeMode("simple")}
+          key={activeId}
+          onRequestPrint={() => void pdf.request()}
+          doc={doc}
+          apiRef={freeApi}
+          modeTabs={renderModeTabs()}
+          onChange={updateFreeform}
+          onNotice={setNotice}
+          renderPaper={renderPaper}
+          sourcePageCount={pages.length}
+          sourceRows={sourceRows}
+          initialPage={lastFreePages.current.get(activeId)}
+          onPageChange={(page) => lastFreePages.current.set(activeId, page)}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={!!past.length}
+          canRedo={!!future.length}
+          onSourceText={(id, value) => updateLine(id, value)}
+          onMode={(next) => {
+            freeApi.current?.flush();
+            setMode(next);
+            setEditorOpen(true);
+          }}
+          leftOpen={editorOpen}
+          rightOpen={libraryOpen || agentOpen}
+          onCloseLeft={() => setEditorOpen(false)}
+          onCloseRight={() => {
+            setLibraryOpen(false);
+            setAgentOpen(false);
+          }}
+          onOpenLeft={() => setEditorOpen(true)}
+          onOpenRight={() => setLibraryOpen(true)}
+          rightPanel={agentOpen ? renderAgentSide() : undefined}
+          onResizeLeft={resizeSidebar}
+          onNudgeLeft={(delta) =>
+            setLeftWidth((width) =>
+              Math.max(260, Math.min(window.innerWidth * 0.6, width + delta)),
+            )
+          }
+          previewZoom={zoom}
+          fitPreview={autoZoom}
+          onFitZoom={setZoom}
+          onFitPreview={() => setAutoZoom(true)}
+          onZoomChange={(value) => {
+            setAutoZoom(false);
+            setZoom(value);
+          }}
+          onRestore={restoreFreeLayout}
+        />
       ) : (
         <div className="workbench">
           {editorOpen && (
@@ -3186,6 +3161,20 @@ export default function Studio() {
                 }
               }}
             >
+              {(templateArt.failed || paperLayers.failed) && (
+                <div className="art-error" role="alert">
+                  装饰图层未能加载
+                  <button
+                    onClick={() =>
+                      void prepareArtwork().catch(() =>
+                        setNotice("图层仍未加载，请检查网络后重试。"),
+                      )
+                    }
+                  >
+                    重新加载
+                  </button>
+                </div>
+              )}
               {Array.from(
                 {
                   length: pageCount,
@@ -3698,17 +3687,32 @@ export default function Studio() {
             }
           } catch (error) {
             if (request === importRequest.current)
-              setNotice((error as Error).message);
+              setNotice(
+                error instanceof SyntaxError
+                  ? "无法读取这份备份，请选择完整的 JSON 文件。当前简历未改变。"
+                  : (error as Error).message,
+              );
           }
         }}
       />
-      {exportIssues && (
+      {pdf.review && (
         <ExportReview
-          issues={exportIssues}
-          showDestinationTip={pdfTip.unseen}
-          onClose={() => setExportIssues(null)}
+          {...pdf.review}
+          showDestinationTip={pdf.showTip}
+          onClose={pdf.close}
+          onRetry={() => void pdf.request()}
+          onBackup={downloadBackup}
           onLocate={(issue) => {
-            setExportIssues(null);
+            pdf.close();
+            if (mode === "free") {
+              const page = issue.lineId
+                ? pages.findIndex((p) =>
+                    p.some((piece) => piece.line.id === issue.lineId),
+                  )
+                : issue.page;
+              freeApi.current?.showPage(Math.max(0, page ?? 0));
+              return;
+            }
             setMobile("preview");
             if (issue.lineId) setSelected(issue.lineId);
             requestAnimationFrame(() => {
@@ -3720,24 +3724,7 @@ export default function Studio() {
                 ?.scrollIntoView({ block: "center", behavior: "smooth" });
             });
           }}
-          onContinue={() => {
-            setExportIssues(null);
-            if (pdfTip.unseen) pdfTip.acknowledge();
-            if (mode === "free") {
-              void freeApi.current?.print();
-              return;
-            }
-            const stillCurrent = printTarget();
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                try {
-                  if (stillCurrent()) printResume(ref.current.name);
-                } catch {
-                  setNotice("无法打开打印窗口，请稍后重试。");
-                }
-              });
-            });
-          }}
+          onContinue={pdf.proceed}
         />
       )}
       {uploadKind && (
@@ -3782,9 +3769,10 @@ export default function Studio() {
         />
       )}
       {tourOpen && (
-        <Suspense fallback={null}>
-          <ProductTour onClose={() => setTourOpen(false)} />
-        </Suspense>
+        <ProductTour
+          back={() => setTourOpen(false)}
+          onClose={() => setTourOpen(false)}
+        />
       )}
       {modal && (
         <div

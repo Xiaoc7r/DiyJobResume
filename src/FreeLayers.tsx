@@ -1,44 +1,46 @@
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import type { FreePage } from "./freeform";
 import "./free-layers.css";
+import { useArtwork } from "./useArtwork";
 
 export interface LayerSvg {
   background: string;
   foreground: string;
 }
+const empty: LayerSvg = { background: "", foreground: "" };
+async function renderLayers(pages: (FreePage | undefined)[]) {
+  if (!pages.some((p) => p?.canvas.objects.length)) return [];
+  const { sceneSvg } = await import("./freeScene");
+  return Promise.all(
+    pages.map(async (page) => {
+      if (!page?.canvas.objects.length) return empty;
+      const [background, foreground] = await Promise.all([
+        sceneSvg(page, "background"),
+        sceneSvg(page, "foreground"),
+      ]);
+      return { background, foreground };
+    }),
+  );
+}
+export function usePaperLayers(pages?: (FreePage | undefined)[]) {
+  const resource = useArtwork(pages, renderLayers);
+  return {
+    ...resource,
+    forPage: (index: number) => resource.value?.[index] ?? empty,
+  };
+}
 export const FreeLayers = memo(function FreeLayers({
-  page,
   plane,
   ready,
 }: {
-  page?: FreePage;
   plane: "background" | "foreground";
-  ready?: LayerSvg;
+  ready: LayerSvg;
 }) {
-  const [svg, setSvg] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    if (ready || !page?.canvas.objects.length) {
-      setSvg("");
-      return;
-    }
-    import("./freeScene")
-      .then(({ sceneSvg }) => sceneSvg(page, plane))
-      .then((value) => {
-        if (!cancelled) setSvg(value);
-      })
-      .catch(() => {
-        if (!cancelled) setSvg("");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [page, plane, ready]);
   return (
     <div
       aria-hidden="true"
       className={`free-layer-svg free-layer-${plane}`}
-      dangerouslySetInnerHTML={{ __html: ready ? ready[plane] : svg }}
+      dangerouslySetInnerHTML={{ __html: ready[plane] }}
     />
   );
 });
