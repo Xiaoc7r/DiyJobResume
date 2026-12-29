@@ -5,7 +5,7 @@ import { lineHtml, rowStyle } from "./render";
 import { resumeFonts } from "./resumeFonts";
 import { headerLines, lineDesignResolver } from "./templateStyle";
 import { sourceContentStyle, sourceFrameStyle } from "./freeform";
-import { FreeLayers } from "./FreeLayers";
+import { FreeLayers, usePaperLayers } from "./FreeLayers";
 
 /** Uses the same flow styles, source overrides and vector layers as the real editor. */
 export const TourResume = memo(function TourResume({
@@ -28,6 +28,7 @@ export const TourResume = memo(function TourResume({
     () => new Set(headerLines(doc.lines).map((line) => line.id)),
     [doc.lines],
   );
+  const layers = usePaperLayers(doc.freeform?.pages);
   const page = doc.freeform?.pages[0],
     s = doc.settings;
   return (
@@ -49,7 +50,7 @@ export const TourResume = memo(function TourResume({
         } as CSSProperties
       }
     >
-      <FreeLayers page={page} plane="background" />
+      <FreeLayers ready={layers.forPage(0)} plane="background" />
       {doc.lines
         .filter((line) => line.kind !== "blank")
         .map((line) => (
@@ -79,7 +80,7 @@ export const TourResume = memo(function TourResume({
           style={{ left: p.x, top: p.y, width: p.w, height: p.h }}
         />
       ))}
-      <FreeLayers page={page} plane="foreground" />
+      <FreeLayers ready={layers.forPage(0)} plane="foreground" />
       {changed && (
         <span className="tour-style-change" key={changed}>
           {changed}

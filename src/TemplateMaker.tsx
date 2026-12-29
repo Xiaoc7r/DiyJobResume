@@ -123,6 +123,15 @@ function previewLines(source: readonly Line[], sample: Line[]) {
   ];
 }
 function initialDraft(editing?: UserTemplate) {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(draftKey(editing?.id));
+  } catch {
+    // The editor remains usable even when the browser blocks storage.
+  }
+  return { ...readDraft(editing, raw), raw };
+}
+function readDraft(editing: UserTemplate | undefined, raw: string | null) {
   let stored:
     | {
         doc: Resume;
@@ -135,9 +144,7 @@ function initialDraft(editing?: UserTemplate) {
       }
     | undefined;
   try {
-    stored =
-      JSON.parse(localStorage.getItem(draftKey(editing?.id)) || "null") ||
-      undefined;
+    stored = JSON.parse(raw || "null") || undefined;
     if (
       !stored?.doc ||
       typeof stored.name !== "string" ||
@@ -249,6 +256,7 @@ export function TemplateMaker({
   sourceLines,
   editing,
   modeTabs,
+  canLeave,
   apiRef,
   onSaved,
   onNotice,
@@ -269,6 +277,7 @@ export function TemplateMaker({
   sourceLines: readonly Line[];
   editing?: UserTemplate;
   modeTabs: ReactNode;
+  canLeave: RefObject<(() => boolean) | null>;
   apiRef: RefObject<FreeStudioApi | null>;
   onSaved: (templates: UserTemplate[], saved: UserTemplate) => void;
   onNotice: (message: string) => void;
@@ -533,20 +542,33 @@ export function TemplateMaker({
   ]);
   const draftOwner = () =>
     editing?.id === current.current.id ? editing : undefined;
+  const draftBase = useRef(initial.raw);
+  const draftFailed = useRef(false);
+  const [draftConflict, setDraftConflict] = useState(false);
   const persist = () => {
     if (saved.current) return;
     try {
-      localStorage.setItem(
-        draftKey(draftOwner()?.id),
-        JSON.stringify({
-          ...current.current,
-          revision: draftOwner()?.updatedAt,
-          regions: current.current.areas,
-          frames: frames.current,
-        }),
-      );
+      const key = draftKey(draftOwner()?.id);
+      const next = JSON.stringify({
+        ...current.current,
+        revision: draftOwner()?.updatedAt,
+        regions: current.current.areas,
+        frames: frames.current,
+      });
+      if (next === draftBase.current) return;
+      if (localStorage.getItem(key) !== draftBase.current) {
+        if (!draftFailed.current)
+          onNotice("其他窗口已更新草稿。请另存为新模板，保留两份修改。");
+        draftFailed.current = true;
+        setDraftConflict(true);
+        return;
+      }
+      localStorage.setItem(key, next);
+      draftBase.current = next;
+      draftFailed.current = false;
     } catch {
-      onNotice("模板草稿未能保存，请减少图片大小后重试。");
+      draftFailed.current = true;
+      onNotice("模板草稿未能保存，请检查本机空间或减少图片大小。");
     }
   };
   useEffect(() => {
@@ -555,9 +577,26 @@ export function TemplateMaker({
   }, [doc, name, id, areas, labels]);
   useEffect(() => {
     mounted.current = true;
+    canLeave.current = () => {
+      persist();
+      return (
+        !draftFailed.current ||
+        saved.current ||
+        window.confirm("最新模板修改尚未保存。离开会丢失这些修改，仍要离开吗？")
+      );
+    };
+    const guard = (event: BeforeUnloadEvent) => {
+      persist();
+      if (!draftFailed.current || saved.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
     window.addEventListener("pagehide", persist);
     return () => {
+      canLeave.current = null;
       mounted.current = false;
+      window.removeEventListener("beforeunload", guard);
       window.removeEventListener("pagehide", persist);
       persist();
     };
@@ -616,16 +655,30 @@ export function TemplateMaker({
       )
         throw new Error("模板已修改，请重新保存最新内容。");
       const owner = draftOwner();
-      const items = saveUserTemplate(value, owner?.updatedAt ?? null);
+      const key = draftKey(owner?.id);
+      const changed = localStorage.getItem(key) !== draftBase.current;
+      if (changed && !draftConflict) {
+        draftFailed.current = true;
+        setDraftConflict(true);
+        throw new Error("其他窗口已更新草稿，请另存为新模板。");
+      }
+      if (draftConflict) value.id = newTemplateId();
+      const items = saveUserTemplate(
+        value,
+        draftConflict ? null : (owner?.updatedAt ?? null),
+      );
       saved.current = true;
-      localStorage.removeItem(draftKey(owner?.id));
+      if (!draftConflict && localStorage.getItem(key) === draftBase.current)
+        localStorage.removeItem(key);
       onSaved(items, items.find((item) => item.id === value.id)!);
     } catch (err) {
       if (!mounted.current) return;
       onNotice(
         err instanceof DOMException && err.name === "QuotaExceededError"
           ? "本机空间不足，请减少图片大小后重试。"
-          : (err as Error).message,
+          : err instanceof TypeError || err instanceof DOMException
+            ? "模板未能保存，请检查网络和本机存储权限后重试。"
+            : (err as Error).message,
       );
     } finally {
       savingNow.current = false;
@@ -650,7 +703,7 @@ export function TemplateMaker({
           onClick={() => void save()}
         >
           <Save size={15} />
-          {saving ? "保存中…" : "保存模板"}
+          {saving ? "保存中…" : draftConflict ? "另存为新模板" : "保存模板"}
         </button>
       </div>
       <fieldset className="maker-scope">

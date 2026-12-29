@@ -2843,13 +2843,35 @@ a {
   top: auto;
   flex: none;
 }
-@media (max-width: 1120px) {
-  .app-header .save-state {
-    display: none;
+.app-header .save-state.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a43422;
+}
+.save-state.error button {
+  color: inherit;
+  text-decoration: underline;
+  padding: 4px;
+}
+[data-theme="dark"] .app-header .save-state.error {
+  color: #ffb39c;
+}
+@media screen and (max-width: 1390px) {
+  .app-header:has(.save-state.error) {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .app-header .save-state.error {
+    grid-column: 1/-1;
+    order: 10;
+    justify-content: center;
+    width: 100%;
+    font-size: 12px;
   }
 }
 @media (max-width: 1120px) {
-  .app-header .save-state {
+  .app-header .save-state:not(.error) {
     display: none;
   }
 }
@@ -3626,5 +3648,76 @@ a {
     grid-column: 1 / -1;
     justify-self: end;
     margin-left: 0;
+  }
+}
+
+.export-review-actions {
+  flex-wrap: wrap;
+}
+@media screen and (max-width: 500px) {
+  .export-review-backdrop {
+    padding: 14px;
+  }
+  .export-review {
+    padding: 18px;
+  }
+  .export-review-actions {
+    gap: 6px;
+  }
+  .export-review-actions button {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
+
+.pdf-diagnostic {
+  background: #8881;
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  margin: 14px 0;
+}
+.pdf-diagnostic code {
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.pdf-diagnostic button,
+.art-error button {
+  color: inherit;
+  text-decoration: underline;
+  font-size: 13px;
+}
+.art-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.panel-recovery {
+  margin: auto;
+  text-align: center;
+  padding: 20px;
+  max-width: 400px;
+}
+.panel-recovery p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.panel-recovery button {
+  padding: 8px 12px;
+  margin: 4px;
+}
+@media print {
+  .art-error,
+  .panel-recovery {
+    display: none !important;
   }
 }

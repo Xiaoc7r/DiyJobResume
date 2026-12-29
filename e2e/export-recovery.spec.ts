@@ -1,0 +1,275 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const mode = (page: Page, name: string) =>
+  page.getByRole("tab", { name, exact: true }).click();
+const print = (page: Page) =>
+  page.locator(".app-header button.primary").click();
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const source = (page: Page) => page.getByLabel("Markdown 简历内容");
+const dialog = (page: Page) => page.getByRole("dialog");
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("diyjobresume.pdfDestination.seen", "1");
+    window.print = () => {
+      const body = document.body.dataset;
+      body.prints = String(Number(body.prints || 0) + 1);
+      body.images = String(
+        document.querySelectorAll(".free-layer-foreground svg image").length,
+      );
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+});
+
+test("a failed layer can be retried without printing a partial resume or sharing private text", async ({
+  page,
+}) => {
+  let offline = true;
+  await page.route("**/assets/freeScene-*.js", (r) =>
+    offline ? r.fulfill({ status: 404 }) : r.continue(),
+  );
+  await page.goto("/");
+  await page.getByLabel("简历名称", { exact: true }).fill("私密文件名");
+  await expect(page.locator(".art-error")).toBeVisible();
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-LAYER");
+  await expect(page.locator("body")).not.toHaveAttribute("data-prints", "1");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.report = text;
+        },
+      },
+    }),
+  );
+  await button(page, "复制诊断信息").click();
+  const report = await page.locator("body").getAttribute("data-report");
+  expect(report).toContain("PDF-LAYER");
+  expect(report).not.toMatch(/私密文件名|@|https|炒肉多/);
+  await button(page, "取消").click();
+  await button(page, "文件").click();
+  await button(page, "上次导出问题").click();
+  offline = false;
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-images", "3");
+  await expect(page.locator(".free-layer-background svg rect")).toHaveCount(2);
+  await expect(
+    page.locator(".art-error,.editor-toast,[role=dialog]"),
+  ).toHaveCount(0);
+});
+
+for (const [name, chunk] of [
+  ["自由模式", "FreeStudio"],
+  ["模板制造", "TemplateMaker"],
+]) {
+  test(
+    name + " catches failed imports and can reopen without losing edits",
+    async ({ page }) => {
+      let offline = true;
+      await page.route("**/assets/" + chunk + "-*.js", (route) =>
+        offline ? route.fulfill({ status: 404 }) : route.continue(),
+      );
+      await page.goto("/");
+      const title = page.getByLabel("简历名称", { exact: true });
+      await title.fill("保留我的编辑");
+      await mode(page, name);
+      await expect(page.getByRole("alert")).toContainText(name + "未能加载");
+      offline = false;
+      await button(page, "重新加载").click();
+      await expect(page.locator(".free-canvas-host")).toBeVisible();
+      await mode(page, "简单编辑");
+      await expect(title).toHaveValue("保留我的编辑");
+    },
+  );
+}
+
+test("failed font subsets warn before printing, recover when the network returns", async ({
+  page,
+}) => {
+  let offline = true;
+  await page.route("**/*.woff2*", (r) => (offline ? r.abort() : r.continue()));
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-FONT");
+  await expect(page.locator("body")).not.toHaveAttribute("data-prints", "1");
+  offline = false;
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+});
+
+test("free print queued during startup waits for the canvas and checks placeholders", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const wait = new Promise<void>((r) => (release = r));
+  await page.route("**/assets/FreeStudio-*.js", async (r) => {
+    await wait;
+    await r.continue();
+  });
+  await page.goto("/");
+  await mode(page, "Markdown");
+  await source(page).fill("# 姓名\n## 工作经历\n[填写公司]");
+  await mode(page, "自由模式");
+  await print(page);
+  await expect(page.locator(".app-header button.primary")).toBeDisabled();
+  release();
+  await expect(dialog(page)).toContainText("1 处内容");
+  await button(page, "仍然导出 PDF").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+  await expect(page.locator(".free-print article")).toHaveCount(0);
+});
+
+test("slow free print times out, does not duplicate or print stale edits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await mode(page, "自由模式");
+  await expect(button(page, "插入邮箱图标")).toBeEnabled();
+  await page.evaluate(() =>
+    Object.defineProperty(document.fonts, "ready", {
+      configurable: true,
+      get: () => new Promise(() => {}),
+    }),
+  );
+  await print(page);
+  await expect(page.locator(".app-header button.primary")).toContainText(
+    "检查字体",
+  );
+  await page.keyboard.press("Control+p");
+  await expect(dialog(page)).toContainText("PDF-FONT");
+  await button(page, "返回修改").click();
+  await print(page);
+  await expect(page.locator(".app-header button.primary")).toContainText(
+    "检查字体",
+  );
+  await page.getByLabel("简历名称", { exact: true }).fill("已改名");
+  await expect(page.locator(".editor-toast")).toContainText("简历或模式已变化");
+  await expect(page.locator("body")).not.toHaveAttribute("data-prints", "1");
+});
+
+for (const width of [390, 1100]) {
+  test(
+    "storage failures keep backup accessible at " + width + "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      await expect(page.locator(".save-state")).toHaveText("已保存到本机");
+      await page.evaluate(() => {
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (k === "diyjobresume.docs.v1")
+            throw new DOMException("quota", "QuotaExceededError");
+          write.call(this, k, v);
+        };
+      });
+      const mobile = page.locator(".mobile-nav button").first();
+      if (await mobile.isVisible()) await mobile.click();
+      await mode(page, "Markdown");
+      await source(page).fill("# 未保存的新内容");
+      await expect(button(page, "下载备份")).toBeInViewport();
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+        ),
+      ).toBe(false);
+      const download = page.waitForEvent("download");
+      await button(page, "下载备份").click();
+      const content = await (await download).createReadStream();
+      let data = "";
+      content.setEncoding("utf8");
+      for await (const chunk of content) data += chunk;
+      expect(JSON.parse(data).lines[0].text).toBe("未保存的新内容");
+    },
+  );
+}
+
+test("replacing sample Markdown removes only example decorations and supports undo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await mode(page, "自由模式");
+  await button(page, "插入邮箱图标").click();
+  await mode(page, "Markdown");
+  await source(page).fill("# 我的简历\n## 荣誉\n奖学金");
+  await expect(page.locator(".free-layer-foreground svg image")).toHaveCount(0);
+  await expect(page.locator(".free-layer-background rect")).toHaveCount(0);
+  await expect(page.locator(".free-layer-foreground svg")).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".free-layer-foreground svg image")).toHaveCount(3);
+});
+
+test("a stale template window cannot overwrite a newer draft, even on exit", async ({
+  page,
+  context,
+}) => {
+  const draft = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("diyjobresume.template-draft.v1") || "{}",
+        ).name,
+    );
+  await page.goto("/");
+  await mode(page, "模板制造");
+  await page.getByLabel("模板名称").fill("初稿");
+  await expect.poll(draft).toBe("初稿");
+  const second = await context.newPage();
+  await second.goto("/");
+  await mode(second, "模板制造");
+  await second.getByLabel("模板名称").fill("新版");
+  await expect.poll(draft).toBe("新版");
+  await page.getByLabel("模板名称").fill("旧窗口继续修改");
+  await expect(button(page, "另存为新模板")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await draft()).toBe("新版");
+  await button(page, "另存为新模板").click();
+  await expect(button(page, "编辑模板 旧窗口继续修改")).toBeVisible();
+  expect(await draft()).toBe("新版");
+});
+
+test("a broken picture is located before export and rechecked after repair", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const image = page.locator(".paper-workspace .floating-picture img").first();
+  await expect(image).toBeVisible();
+  const url = await image.getAttribute("src");
+  await image.evaluate((el: HTMLImageElement) => {
+    el.src = "data:image/png;base64,YWJj";
+  });
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-IMAGE");
+  await expect(dialog(page)).toContainText("第 1 页");
+  await image.evaluate((el: HTMLImageElement, src) => {
+    el.src = src!;
+  }, url);
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+});
+test("the print dialog can be retried and PDF help remains available", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const native = window.print;
+    window.print = () => {
+      window.print = native;
+      throw new Error("secret raw error");
+    };
+  });
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-PRINT");
+  await expect(dialog(page)).not.toContainText("secret raw error");
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+  await button(page, "使用帮助").click();
+  await button(page, "PDF 导出帮助").click();
+  await expect(dialog(page)).toContainText("另存为 PDF");
+  await page.keyboard.press("Escape");
+  await button(page, "文件").click();
+  await expect(button(page, "上次导出问题")).toHaveCount(0);
+});

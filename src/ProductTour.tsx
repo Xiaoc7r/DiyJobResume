@@ -139,6 +139,7 @@ export function ProductTour({ onClose }: { onClose: () => void }) {
   const free = step === 1,
     maker = step === 3,
     md = step === 0 && tick % 2 === 1;
+  const [printHelp, setPrintHelp] = useState(false);
   const phase = tick % 4;
   const demoObjects = sample.freeform!.pages[0].canvas.objects;
   return createPortal(
@@ -199,7 +200,29 @@ export function ProductTour({ onClose }: { onClose: () => void }) {
         >
           <X size={20} />
         </button>
+        <button
+          className="tour-print-help"
+          aria-expanded={printHelp}
+          onClick={(e) => {
+            e.stopPropagation();
+            setPrintHelp(!printHelp);
+          }}
+        >
+          PDF 导出帮助
+        </button>
       </header>
+      {printHelp && (
+        <div className="print-help" onClick={(e) => e.stopPropagation()}>
+          <p>在打印窗口选择浏览器的「另存为 PDF」，保留可复制的文字和链接。</p>
+          <p>
+            没有弹出打印窗口？请用 Chrome 或 Edge
+            打开完整网页，检查是否允许打印。刷新前请先从「文件」下载可编辑备份。
+          </p>
+          <p>
+            遇到导出报错，可在「文件」中打开「上次导出问题」，复制诊断信息。无需发送简历。
+          </p>
+        </div>
+      )}
       <div className={`tour-scene tour-scene-${step}`} aria-hidden="true" inert>
         <aside className={`tour-left ${step !== 2 ? "tour-lit" : ""}`}>
           <div className="tour-modes">

@@ -3,6 +3,7 @@ import {
   DOCS_KEY,
   blankResume,
   loadLibrary,
+  largeLibrary,
   saveLibrary,
   uniqueName,
   LibraryConflictError,
@@ -25,6 +26,23 @@ afterEach(() => {
 });
 
 describe("resume library", () => {
+  it("updates the size warning from the serialized library after removing large content", () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    const { library } = loadLibrary();
+    const small = library.items[0].doc.pictures;
+    const doc = library.items[0].doc;
+    doc.pictures = [
+      {
+        ...small[0],
+        src: "data:image/png;base64," + "A".repeat(4 * 1024 * 1024),
+      },
+    ];
+    saveLibrary(library);
+    expect(largeLibrary()).toBe(true);
+    doc.pictures = small;
+    saveLibrary(library);
+    expect(largeLibrary()).toBe(false);
+  });
   it("keeps independent edits after a reload reorders serialized document fields", () => {
     const store = memoryStorage();
     vi.stubGlobal("localStorage", store);

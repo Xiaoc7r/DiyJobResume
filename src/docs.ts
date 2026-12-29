@@ -223,6 +223,12 @@ export function mergeLibraryChanges(
   return { activeId: local.activeId, items };
 }
 
+// Use the already serialized library. Storage estimates across the entire
+// origin do not reflect localStorage's separate quota.
+export function largeLibrary() {
+  return (verifiedRaw?.length ?? 0) >= 4 * 1024 * 1024;
+}
+
 function write(library: DocLibrary) {
   if (verifiedStorage !== localStorage) verifiedRaw = null;
   verifiedStorage = localStorage;

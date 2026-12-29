@@ -1,3 +1,9 @@
+export class DocumentChanged extends Error {
+  constructor() {
+    super("简历或模式已变化，请重新导出。");
+  }
+}
+
 export function exportFilename(name: string, extension: string, page?: number) {
   let stem =
     name

@@ -1282,3 +1282,25 @@
   background: #b8755922;
   color: #985235;
 }
+
+.tour-heading button[aria-label="关闭指引"] {
+  order: 1;
+}
+.tour-heading .tour-print-help {
+  margin-left: auto;
+  font-size: 13px;
+  color: inherit;
+}
+.print-help {
+  max-height: 35dvh;
+  overflow: auto;
+  padding: 8px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  background: #8881;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.print-help p {
+  margin: 4px 0;
+}

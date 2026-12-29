@@ -181,14 +181,53 @@ export function restoreTemplateFontStack(stack: string) {
   return font ? resumeFonts[font].stack.replaceAll('"', "") : stack;
 }
 
-export function loadResumeFonts(font: ResumeFont, slots?: FontSlots) {
+function selectedFonts(font: ResumeFont, slots?: FontSlots) {
   const selected = new Set([font]);
   for (const slot of Object.values(slots ?? {})) {
     if (!slot.fontFamily) continue;
     const id = fontsByFamily.get(primaryFamily(slot.fontFamily));
     if (id) selected.add(id);
   }
-  return Promise.all([...selected].map(loadResumeFont));
+  return [...selected];
+}
+
+export function loadResumeFonts(font: ResumeFont, slots?: FontSlots) {
+  return Promise.all(selectedFonts(font, slots).map(loadResumeFont));
+}
+
+// FontFaceSet.ready also resolves for failed webfonts. Only retry families
+// actually in the resume, and only request matching subsets on failure.
+export async function verifyPrintFonts(
+  font: ResumeFont,
+  slots: FontSlots | undefined,
+  text: () => string,
+) {
+  await loadResumeFonts(font, slots);
+  await document.fonts.ready;
+  const families = new Set(
+    selectedFonts(font, slots).flatMap((id) =>
+      fontFamilies(resumeFonts[id].stack),
+    ),
+  );
+  const failed = new Set(
+    Array.from(document.fonts)
+      .filter(
+        (face) =>
+          face.status === "error" && families.has(faceFamily(face.family)),
+      )
+      .map((face) => faceFamily(face.family)),
+  );
+  if (!failed.size) return;
+  resetFailedFaces([...failed]);
+  const sample = [...new Set(text())].join("");
+  await Promise.all(
+    [...failed].flatMap((family) =>
+      [400, 700].map((weight) =>
+        document.fonts.load("" + weight + ' 16px "' + family + '"', sample),
+      ),
+    ),
+  );
+  await document.fonts.ready;
 }
 
 const faceFamily = (family: string) => family.replaceAll(/["']/g, "").trim();

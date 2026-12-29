@@ -841,3 +841,33 @@
   flex: none;
   color: light-dark(#6e6358, #b3aca1);
 }
+
+@media screen {
+  .free-studio.is-printing > .free-print {
+    display: block;
+    position: fixed;
+    left: -20000px;
+    top: 0;
+    pointer-events: none;
+  }
+}
+
+@media screen {
+  .free-studio:has(> .canvas-recovery) {
+    position: relative;
+  }
+  .canvas-recovery {
+    position: absolute;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, Canvas 90%, transparent);
+    color: CanvasText;
+    padding: 24px;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useArtwork } from "./useArtwork";
 import type { CSSProperties } from "react";
 import type { TemplateStyle } from "./templateStyle";
 
@@ -67,29 +67,16 @@ export async function buildTemplateArt(template: TemplateStyle) {
   };
 }
 export function useTemplateArt(template?: TemplateStyle) {
-  const [art, setArt] = useState({
+  const resource = useArtwork(template, buildTemplateArt);
+  const art = resource.value ?? {
     section: "none",
     page: "none",
     sectionSvg: "",
     headerSvg: "",
-  });
-  const previousId = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    let active = true;
-    if (!template || previousId.current !== template.id)
-      setArt({ section: "none", page: "none", sectionSvg: "", headerSvg: "" });
-    previousId.current = template?.id;
-    if (template)
-      void buildTemplateArt(template)
-        .then((value) => {
-          if (active) setArt(value);
-        })
-        .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [template]);
+  };
   return {
+    ensure: resource.ensure,
+    failed: resource.failed,
     style: {
       "--template-section-art": template?.regions ? "none" : art.section,
     } as CSSProperties,

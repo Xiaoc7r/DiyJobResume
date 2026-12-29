@@ -73,6 +73,7 @@ export function activeDensity(settings: Settings): Density | "custom" {
 }
 
 export interface ExportIssue {
+  imageFailed?: boolean;
   message: string;
   lineId?: string;
   page?: number;
@@ -161,6 +162,7 @@ export function checkRendered(root: HTMLElement): ExportIssue[] {
       }
       if (!img.complete || !img.naturalWidth)
         issues.push({
+          imageFailed: true,
           message: `第 ${page + 1} 页的图片尚未成功加载，请重新上传或稍后重试。`,
           page,
         });

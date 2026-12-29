@@ -92,7 +92,7 @@ import {
   makeCanvasShape,
 } from "./workshopShapes";
 import { NumericInput, trackPointer } from "./interaction";
-import { exportFilename, printResume } from "./exportName";
+import { DocumentChanged, exportFilename, printResume } from "./exportName";
 import { FreeLoading } from "./FreeLoading";
 import { ImageUploadDialog } from "./ImageUploadDialog";
 import { PreviewZoom } from "./PreviewZoom";
@@ -134,6 +134,13 @@ export interface FreeStudioApi {
   undo: () => void;
   redo: () => void;
   print: () => Promise<void>;
+  ready: () => boolean;
+  preparePrint: (signal: AbortSignal) => Promise<{
+    root: HTMLElement;
+    assertCurrent: () => void;
+    clear: () => void;
+  }>;
+  showPage: (index: number) => void;
 }
 interface Props {
   doc: Resume;
@@ -498,7 +505,7 @@ export default function FreeStudio({
       c.getObjects().forEach((o) =>
         o.set("templateBounds", o.getBoundingRect()),
       );
-    if (c && !loading.current) {
+    if (c && !loading.current && !loadFailed.current) {
       if (!workshop && flowBase)
         pendingPictures.current = bindings.snapshot(
           c,
@@ -516,7 +523,7 @@ export default function FreeStudio({
   };
   const commit = () => {
     clearTimeout(timer.current);
-    if (loading.current || !alive.current) return;
+    if (loading.current || loadFailed.current || !alive.current) return;
     const data = snapshot(),
       serialized = JSON.stringify(data);
     if (
@@ -537,6 +544,7 @@ export default function FreeStudio({
     reflect();
   };
   commitRef.current = commit;
+  const loadFailed = useRef(false);
   const loadPage = async (index: number) => {
     const c = scene.current;
     if (!c) return;
@@ -583,13 +591,16 @@ export default function FreeStudio({
       }
       if (!alive.current || controller.signal.aborted || scene.current !== c)
         return;
+      loadFailed.current = false;
       c.getObjects().forEach(configureCanvasControls);
       layerCache.invalidate();
       setSelection([]);
       c.requestRenderAll();
     } catch {
-      if (scene.current === c && !controller.signal.aborted)
+      if (scene.current === c && !controller.signal.aborted) {
+        loadFailed.current = true;
         onNotice?.("这页暂时无法打开。原始自由稿仍在，可从文件菜单下载备份。");
+      }
     } finally {
       if (scene.current === c && loadAbort.current === controller) {
         loading.current = false;
@@ -1156,12 +1167,12 @@ export default function FreeStudio({
         docRef.current.templateStyle !== sourceDoc.templateStyle ||
         docRef.current.name !== sourceDoc.name
       )
-        throw new Error("简历内容已变化，请重新导出。");
+        throw new DocumentChanged();
     };
     return { sourceDoc, assertCurrent };
   };
   const exportImage = async (format: "png" | "svg") => {
-    if (loading.current || exportInFlight.current) return;
+    if (loading.current || loadFailed.current || exportInFlight.current) return;
     exportInFlight.current = true;
     setBusy(true);
     try {
@@ -1224,8 +1235,13 @@ export default function FreeStudio({
       a.href = url;
       a.download = filename;
       a.click();
-    } catch {
-      if (alive.current) onNotice?.("导出未完成，请确认简历内容后重试。");
+    } catch (error) {
+      if (alive.current)
+        onNotice?.(
+          error instanceof DocumentChanged
+            ? error.message
+            : "本页图片未能生成，请检查图层和图片后重试。",
+        );
     } finally {
       if (flowRoot.current) flowRoot.current.style.cssText = "";
       setPrintPages([]);
@@ -1274,22 +1290,30 @@ export default function FreeStudio({
     setPrinting(false);
     setPrintPages([]);
   };
-  const print = async () => {
-    if (loading.current || exportInFlight.current) return;
+  const ready = () =>
+    !!scene.current &&
+    !loading.current &&
+    !loadFailed.current &&
+    !exportInFlight.current;
+  const preparePrint = async (signal: AbortSignal) => {
+    if (!ready()) throw new DocumentChanged();
     exportInFlight.current = true;
     setBusy(true);
+    const unlock = () => {
+      exportInFlight.current = false;
+      if (alive.current) setBusy(false);
+    };
+    signal.addEventListener("abort", unlock, { once: true });
     try {
-      const { sourceDoc, assertCurrent } = beginExport();
+      const { sourceDoc, assertCurrent: checkSource } = beginExport();
+      const assertCurrent = () => {
+        signal.throwIfAborted();
+        checkSource();
+      };
       const data = sourceDoc.freeform;
       const exportPages = cloneData(
         data.pages.map((p, i) => pageWithTemplateArt(sourceDoc, p, i)!),
       );
-      await loadResumeFonts(
-        sourceDoc.settings.font,
-        sourceDoc.templateStyle?.slots,
-      );
-      await document.fonts.ready;
-      assertCurrent();
       const result: typeof printPages = [];
       const { sceneSvg } = await import("./freeScene");
       for (const p of exportPages) {
@@ -1319,22 +1343,30 @@ export default function FreeStudio({
         setPrintPages(result);
         setPrinting(true);
       });
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve)),
-      );
-      assertCurrent();
-      printResume(sourceDoc.name);
-    } catch {
-      if (alive.current) {
-        clearPrint();
-        onNotice?.("导出准备失败，请下载可编辑备份后重试。");
-      }
+      return {
+        root: flowRoot.current!,
+        assertCurrent: checkSource,
+        clear: clearPrint,
+      };
     } finally {
-      exportInFlight.current = false;
-      if (alive.current) setBusy(false);
+      signal.removeEventListener("abort", unlock);
+      if (!signal.aborted) unlock();
+    }
+  };
+  const print = async () => {
+    if (onRequestPrint) return onRequestPrint();
+    if (!ready()) return;
+    const prepared = await preparePrint(new AbortController().signal);
+    try {
+      prepared.assertCurrent();
+      printResume(docRef.current.name);
+    } catch (error) {
+      prepared.clear();
+      throw error;
     }
   };
   const api = {
+    print,
     flush: commit,
     undo: () => {
       void travel(-1);
@@ -1342,7 +1374,9 @@ export default function FreeStudio({
     redo: () => {
       void travel(1);
     },
-    print,
+    ready,
+    preparePrint,
+    showPage: jumpToPage,
   };
   apiRef.current = api;
 
@@ -1784,7 +1818,8 @@ export default function FreeStudio({
       if (
         target.closest('input,textarea,select,[contenteditable="true"]') ||
         editing ||
-        loading.current
+        loading.current ||
+        loadFailed.current
       )
         return;
       const command = e.ctrlKey || e.metaKey;
@@ -1898,38 +1933,53 @@ export default function FreeStudio({
         } as CSSProperties
       }
     >
+      {loadFailed.current && !busy && (
+        <div className="canvas-recovery" role="alert">
+          <span>此页未能完整加载。已暂停画布编辑，原稿仍保留。</span>
+          {modeTabs}
+          <button onClick={() => void loadPage(activePage.current)}>
+            重新加载
+          </button>
+        </div>
+      )}
       {leftOpen && (
         <aside
           className={`free-left ${mobilePanel === "insert" ? "free-mobile-show" : ""}`}
         >
           <div className="editor-heading">
-            {modeTabs || (
-              <div className="mode-tabs" role="tablist" aria-label="编辑方式">
-                <button
-                  role="tab"
-                  aria-selected={false}
-                  onClick={() => {
-                    commit();
-                    onMode("simple");
-                  }}
-                >
-                  简单编辑
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={false}
-                  onClick={() => {
-                    commit();
-                    onMode("md");
-                  }}
-                >
-                  Markdown
-                </button>
-                <button role="tab" aria-selected={true}>
-                  自由模式
-                </button>
-              </div>
-            )}
+            {loadFailed.current && !busy
+              ? null
+              : modeTabs || (
+                  <div
+                    className="mode-tabs"
+                    role="tablist"
+                    aria-label="编辑方式"
+                  >
+                    <button
+                      role="tab"
+                      aria-selected={false}
+                      onClick={() => {
+                        commit();
+                        onMode("simple");
+                      }}
+                    >
+                      简单编辑
+                    </button>
+                    <button
+                      role="tab"
+                      aria-selected={false}
+                      onClick={() => {
+                        commit();
+                        onMode("md");
+                      }}
+                    >
+                      Markdown
+                    </button>
+                    <button role="tab" aria-selected={true}>
+                      自由模式
+                    </button>
+                  </div>
+                )}
             {onCloseLeft && (
               <button
                 className="icon-button"
@@ -3480,7 +3530,7 @@ export default function FreeStudio({
                         aria-label="导出 PDF"
                         aria-describedby="free-export-hint-0"
                         disabled={busy}
-                        onClick={onRequestPrint ?? print}
+                        onClick={print}
                       >
                         <Download size={14} />
                         <span>
