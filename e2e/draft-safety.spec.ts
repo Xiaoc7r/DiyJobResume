@@ -201,13 +201,19 @@ test("resetting a workshop draft needs confirmation and cancel keeps the edits",
   await button(page, "新建模板").click();
   await name.fill("确认新建");
   await name.press("Control+s");
-  expect(
-    await page.evaluate(
+  // Read immediately behind the shortcut's queued write, without waiting for autosave.
+  const savedName = await page.evaluate(() =>
+    navigator.locks.request(
+      "diyjobresume.templates.v1",
       () =>
         JSON.parse(localStorage.getItem("diyjobresume.template-draft.v1")!)
           .name,
     ),
-  ).toBe("确认新建");
+  );
+  expect(savedName).toBe("确认新建");
+  await page.reload();
+  await tab(page, "模板制造");
+  await expect(name).toHaveValue("确认新建");
 });
 
 test("opening a damaged template draft never replaces the saved bytes", async ({
