@@ -89,6 +89,13 @@ export function checkContent(doc: Resume, pageCount: number): ExportIssue[] {
       lineId: placeholders[0].id,
     });
   const paper = doc.freeform?.base === "flow" ? doc.freeform.pages[0] : PAGE;
+  if (
+    paper.width <= doc.settings.left + doc.settings.right ||
+    paper.height <= doc.settings.top + doc.settings.bottom
+  )
+    issues.push({
+      message: "页边距已占满纸张，请缩小边距或增大纸张后再导出。",
+    });
   for (const p of doc.pictures) {
     // Anchored offsets are relative to text. Check their real bounds after pagination.
     if (p.hidden || p.anchor) continue;

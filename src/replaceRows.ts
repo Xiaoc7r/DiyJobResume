@@ -1,10 +1,4 @@
-import {
-  maxResumeChars,
-  maxResumeLines,
-  parseMarkdown,
-  toMarkdown,
-  type Line,
-} from "./flow";
+import { exceedsTextLimit, parseMarkdown, type Line } from "./flow";
 import { editableText, lineHtml } from "./render";
 import { outsideSelection } from "./editorDom";
 
@@ -68,7 +62,7 @@ export function replaceRows(
   const caret = { id: last.id, offset: rendered.textContent?.length ?? 0 };
   last.text += after;
   const next = [...lines.slice(0, a), ...replacement, ...lines.slice(b + 1)];
-  if (next.length > maxResumeLines || toMarkdown(next).length > maxResumeChars)
+  if (exceedsTextLimit(next))
     throw new Error("粘贴后超出简历限制，请控制在 2000 行、15 万字以内。");
   return { lines: next, caret };
 }

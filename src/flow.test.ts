@@ -7,6 +7,7 @@ import {
   applyTemplate,
   insertModule,
   paginate,
+  exceedsTextLimit,
   moveGroup,
   moveGroupToBoundary,
   snapToBlockBoundary,
@@ -300,5 +301,54 @@ describe("sample decorations", () => {
     const objects = removed.freeform!.pages[0].canvas.objects;
     expect(objects).toHaveLength(4);
     expect(objects.filter((o) => o.label === "京东.png")).toHaveLength(1);
+  });
+});
+
+describe("pagination and backup boundaries", () => {
+  it("preserves a row when no character fits vertically, without a page per character", () => {
+    const text = "超高字号".repeat(5000);
+    const row = vi.fn(() => 60);
+    const pages = paginate(parseMarkdown(text), 40, row);
+    expect(pages).toHaveLength(1);
+    expect(pages[0][0]).toMatchObject({ start: 0, end: text.length });
+    expect(row.mock.calls.length).toBeLessThan(5);
+  });
+  it("bounds work when splitting long paragraphs into small pages", () => {
+    const text = "abcd".repeat(25000);
+    let measured = 0;
+    const pages = paginate(parseMarkdown(text), 100, (_, part) => {
+      measured += part.length;
+      return Math.max(1, part.length);
+    });
+    expect(pages).toHaveLength(1000);
+    expect(
+      pages
+        .flat()
+        .map((p) => p.line.text.slice(p.start, p.end))
+        .join(""),
+    ).toBe(text);
+    expect(measured).toBeLessThan(text.length * 20);
+  });
+  it("counts heading and list prefixes against the backup size limit", () => {
+    const lines = parseMarkdown("1. x\n" + "x".repeat(149995));
+    expect(exceedsTextLimit(lines)).toBe(false);
+    lines[1].kind = "h6";
+    expect(exceedsTextLimit(lines)).toBe(true);
+  });
+  it("keeps long ordered list labels and numeric identifiers through backup restore", () => {
+    const data = initialResume("blank");
+    const text = "10000. 长编号\n138123456789123456. 标识";
+    data.lines = parseMarkdown(text);
+    expect(toMarkdown(readResume(JSON.parse(JSON.stringify(data))).lines)).toBe(
+      text,
+    );
+  });
+  it("keeps photos with duplicate ids independently editable", () => {
+    const data = initialResume();
+    const photo = data.pictures[0];
+    data.pictures.push({ ...photo, label: "第二张" });
+    const restored = readResume(data);
+    expect(restored.pictures[1].id).not.toBe(restored.pictures[0].id);
+    expect(restored.pictures[1].src).toBe(photo.src);
   });
 });

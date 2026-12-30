@@ -1,3 +1,4 @@
+import { cancelledPrint } from "./exportName";
 import { contactLinks } from "./render";
 
 // Some floating widgets mount next to <body> and force display with an
@@ -99,9 +100,11 @@ export function installPrintLayout() {
   };
   window.addEventListener("beforeprint", prepare);
   window.addEventListener("afterprint", restore);
+  window.addEventListener(cancelledPrint, restore);
   return () => {
     window.removeEventListener("beforeprint", prepare);
     window.removeEventListener("afterprint", restore);
+    window.removeEventListener(cancelledPrint, restore);
     restore();
   };
 }

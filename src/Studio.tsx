@@ -1,3 +1,4 @@
+import { watchDraft } from "./draftEvents";
 import {
   useCallback,
   useEffect,
@@ -35,6 +36,7 @@ import {
   initialResume,
   readResume,
   toMarkdown,
+  exceedsTextLimit,
   maxResumeChars,
   maxResumeLines,
   parseMarkdown,
@@ -110,6 +112,7 @@ import {
   saveLibrary,
   largeLibrary,
   LibraryConflictError,
+  LibraryReadError,
   uniqueName,
 } from "./docs";
 import type { DocEntry } from "./docs";
@@ -249,7 +252,7 @@ function SimpleInput({
       el.current.innerHTML = html;
       if (offset !== null) placeCursor(el.current, offset);
     }
-  }, [html, line.text]);
+  }, [html, line]);
   const flush = () => {
     if (el.current && !composing.current) onChange(editableText(el.current));
   };
@@ -377,7 +380,7 @@ function Editable({
       code.removeAttribute("style");
       applySourceContentStyle(code, tags?.[i]);
     });
-  }, [html, text, stale, tags]);
+  }, [html, text, stale, tags, piece.line]);
   const flush = () => {
     if (el.current && !composing.current) onChange(editableText(el.current));
   };
@@ -513,9 +516,11 @@ export default function Studio() {
     [future, setFuture] = useState<Resume[]>([]),
     lastGroup = useRef({ key: "", time: 0 });
   const { notice, setNotice, dismissNotice } = useNotice(boot.notice);
-  const saveFailed = useRef(false);
+  const saveFailed = useRef(!!boot.readBlocked);
   const warnedSize = useRef(false);
-  const [saved, setSaved] = useState("已保存到本机"),
+  const [saved, setSaved] = useState(
+      boot.readBlocked ? "读取失败，未保存" : "已保存到本机",
+    ),
     [mode, setMode] = useState<"simple" | "md" | "free" | "maker">("simple"),
     [tab, setTab] = useState<"templates" | "modules">("templates");
   const [selected, setSelected] = useState(""),
@@ -747,7 +752,20 @@ export default function Studio() {
       nameType.size * doc.settings.lineHeight,
   );
   const historyUpdate = (next: Resume, group = "") => {
-    if (next === ref.current) return;
+    if (next === ref.current) return true;
+    if (next.lines !== ref.current.lines && exceedsTextLimit(next.lines)) {
+      setNotice("修改后超过 2000 行或 15 万字，已保留原稿。请精简内容再试。");
+      pendingSimpleCaret.current = pendingPaperEdit.current = null;
+      // Reconcile any contenteditable DOM already changed by the browser.
+      const original = ref.current;
+      const restored = {
+        ...original,
+        lines: original.lines.map((line) => ({ ...line })),
+      };
+      ref.current = restored;
+      setDoc(restored);
+      return false;
+    }
     pinnedPreview.current = false;
     setPreview(null);
     previewScroll.current = null;
@@ -764,6 +782,7 @@ export default function Studio() {
     setFuture([]);
     ref.current = next;
     setDoc(next);
+    return true;
   };
   useEffect(() => {
     const replaceSelection = (event: InputEvent | ClipboardEvent) => {
@@ -935,7 +954,9 @@ export default function Studio() {
             : "浏览器未能保存最新修改，请先下载备份。",
       );
     saveFailed.current = true;
-    setSaved("保存失败");
+    setSaved(
+      error instanceof LibraryReadError ? "读取失败，未保存" : "保存失败",
+    );
   }
   function savedLocally() {
     saveFailed.current = false;
@@ -983,6 +1004,7 @@ export default function Studio() {
     return docsRef.current;
   };
   useEffect(() => {
+    if (boot.readBlocked && doc === boot.library.items[0].doc) return;
     if (!saveFailed.current) setSaved("保存中…");
     let pending = true;
     const save = () => {
@@ -993,19 +1015,24 @@ export default function Studio() {
         reportSaveFailure(error);
       }
     };
-    const guard = (event: BeforeUnloadEvent) => {
-      if (pending) save();
-      if (!saveFailed.current) return;
-      event.preventDefault();
-      event.returnValue = true;
-    };
     const t = setTimeout(save, 400);
-    window.addEventListener("pagehide", save);
-    window.addEventListener("beforeunload", guard);
+    const unwatch = watchDraft(
+      () => {
+        try {
+          freeApi.current?.flush();
+          if (pending || saveFailed.current || ref.current !== doc) {
+            clearTimeout(t);
+            save();
+          }
+        } catch (error) {
+          reportSaveFailure(error);
+        }
+      },
+      () => saveFailed.current,
+    );
     return () => {
       clearTimeout(t);
-      window.removeEventListener("pagehide", save);
-      window.removeEventListener("beforeunload", guard);
+      unwatch();
     };
   }, [doc]);
 
@@ -1031,7 +1058,12 @@ export default function Studio() {
       entry = items.find((item) => item.id === entry.id)!;
     } catch (error) {
       reportSaveFailure(error);
-      if (!(error instanceof LibraryConflictError))
+      if (
+        !(
+          error instanceof LibraryConflictError ||
+          error instanceof LibraryReadError
+        )
+      )
         setNotice("无法保存，未切换或删除简历。请先下载备份。");
       return false;
     }
@@ -1139,12 +1171,27 @@ export default function Studio() {
         (e.target as Element)?.closest(".color-popover")
       )
         return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing;
+      const shortcut = e.key.toLowerCase();
+      if (command && (shortcut === "z" || shortcut === "y")) {
+        const target = e.target;
+        if (
+          target instanceof Element &&
+          (target.closest('[role="dialog"], .agent-side') ||
+            (target.matches("input,textarea,select") &&
+              target !== mdRef.current &&
+              !target.matches(".document-name")))
+        )
+          return;
         e.preventDefault();
-        if (e.shiftKey) redo();
+        if (e.shiftKey || shortcut === "y") redo();
         else undo();
       }
       if (e.key === "Escape") {
+        if (cssOpen) {
+          setCssOpen(false);
+          return;
+        }
         pdf.close();
         setModal(null);
         setArmed("");
@@ -1567,7 +1614,7 @@ export default function Studio() {
           : {}),
       };
     lines.splice(index + 1, 0, line);
-    historyUpdate({ ...ref.current, lines });
+    if (!historyUpdate({ ...ref.current, lines })) return;
     setSelected(line.id);
     setTimeout(() => {
       document
@@ -2074,7 +2121,7 @@ export default function Studio() {
     setPreview(null);
     previewScroll.current = null;
     previewReveal.current = false;
-    historyUpdate(next);
+    if (!historyUpdate(next)) return;
     const added = next.lines.find(
       (l) => !doc.lines.some((old) => old.id === l.id),
     );
@@ -2184,7 +2231,7 @@ export default function Studio() {
     options: { hideDecorations?: boolean; layers?: LayerSvg } = {},
   ) => {
     const pieces = pages[page] || [];
-    const visiblePictures = doc.pictures.flatMap((p) => {
+    const visiblePictures = view.pictures.flatMap((p) => {
       if (p.anchor) {
         let top = view.settings.top;
         for (let pi = 0; pi < pages.length; pi++) {
@@ -2494,8 +2541,7 @@ export default function Studio() {
         onApply={(next, base) => {
           if (activeIdRef.current !== activeId || ref.current !== base)
             return false;
-          historyUpdate(next);
-          return true;
+          return historyUpdate(next);
         }}
         onPreview={(next) => {
           if (activeIdRef.current !== activeId) return;
@@ -2551,6 +2597,7 @@ export default function Studio() {
         <div className="doc-switch">
           <input
             className="document-name"
+            maxLength={100}
             aria-label="简历名称"
             disabled={mode === "maker"}
             value={doc.name}
@@ -2846,6 +2893,7 @@ export default function Studio() {
           fallback={<FreeLoading />}
           back={() => changeMode("simple")}
           key={activeId}
+          onBackup={downloadBackup}
           onRequestPrint={() => void pdf.request()}
           doc={doc}
           apiRef={freeApi}
@@ -3561,10 +3609,17 @@ export default function Studio() {
           onOpenTypes={() => setModal("type")}
           onSource={(value, start, end, focus = true) => {
             if (value === toMarkdown(ref.current.lines)) return;
+            let lines: Line[];
+            try {
+              lines = parseMarkdown(value, ref.current.lines);
+            } catch (error) {
+              setNotice((error as Error).message);
+              return;
+            }
             historyUpdate(
               {
                 ...ref.current,
-                lines: parseMarkdown(value, ref.current.lines),
+                lines,
               },
               "format",
             );
@@ -3652,7 +3707,10 @@ export default function Studio() {
         aria-hidden="true"
         style={{
           ...resumeStyle,
-          width: paperWidth - view.settings.left - view.settings.right,
+          width: Math.max(
+            1,
+            paperWidth - view.settings.left - view.settings.right,
+          ),
         }}
       />
       <input
@@ -3668,7 +3726,8 @@ export default function Studio() {
           const target = ref.current,
             targetId = activeIdRef.current;
           try {
-            if (file.size > 22000000) throw new Error("文件过大。");
+            if (file.size > 22000000)
+              throw new Error("文件超过 22 MB，请选择较小的备份。");
             if (!/\.(json|md|txt)$/i.test(file.name))
               throw new Error("请选择 JSON、Markdown 或 TXT 文件。");
             const text = (await file.text()).replace(/^\uFEFF/, "");
@@ -3690,7 +3749,9 @@ export default function Studio() {
               setNotice(
                 error instanceof SyntaxError
                   ? "无法读取这份备份，请选择完整的 JSON 文件。当前简历未改变。"
-                  : (error as Error).message,
+                  : error instanceof DOMException || error instanceof TypeError
+                    ? "文件无法读取，请检查文件是否完整。当前简历未改变。"
+                    : (error as Error).message,
               );
           }
         }}

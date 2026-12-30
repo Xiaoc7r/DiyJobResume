@@ -1,3 +1,4 @@
+import { watchDraft } from "./draftEvents";
 import {
   useEffect,
   useId,
@@ -123,13 +124,13 @@ function previewLines(source: readonly Line[], sample: Line[]) {
   ];
 }
 function initialDraft(editing?: UserTemplate) {
-  let raw: string | null = null;
   try {
-    raw = localStorage.getItem(draftKey(editing?.id));
+    const raw = localStorage.getItem(draftKey(editing?.id));
+    return { ...readDraft(editing, raw), raw };
   } catch {
-    // The editor remains usable even when the browser blocks storage.
+    // Never allow an empty fallback to replace an unreadable draft.
+    return { ...readDraft(editing, null), raw: undefined };
   }
-  return { ...readDraft(editing, raw), raw };
 }
 function readDraft(editing: UserTemplate | undefined, raw: string | null) {
   let stored:
@@ -143,8 +144,8 @@ function readDraft(editing: UserTemplate | undefined, raw: string | null) {
         revision?: number;
       }
     | undefined;
-  try {
-    stored = JSON.parse(raw || "null") || undefined;
+  if (raw !== null) {
+    stored = JSON.parse(raw);
     if (
       !stored?.doc ||
       typeof stored.name !== "string" ||
@@ -152,18 +153,12 @@ function readDraft(editing: UserTemplate | undefined, raw: string | null) {
       (editing &&
         (stored.id !== editing.id || stored.revision !== editing.updatedAt))
     )
-      stored = undefined;
-  } catch {}
-  let doc: Resume;
-  try {
-    if (stored) doc = readResume(stored.doc);
-    else if (editing) doc = structuredClone(editing.draft);
-    else return initialDraftFresh();
-  } catch {
-    if (!editing) return initialDraftFresh();
-    stored = undefined;
-    doc = structuredClone(editing.draft);
+      throw new Error("模板草稿无法读取或版本已变化。");
   }
+  let doc: Resume;
+  if (stored) doc = readResume(stored.doc);
+  else if (editing) doc = structuredClone(editing.draft);
+  else return initialDraftFresh();
   doc.lines = sampleDocumentLines();
   doc.pictures = [];
   doc.template = "blue";
@@ -544,9 +539,26 @@ export function TemplateMaker({
     editing?.id === current.current.id ? editing : undefined;
   const draftBase = useRef(initial.raw);
   const draftFailed = useRef(false);
-  const [draftConflict, setDraftConflict] = useState(false);
+  const [draftConflict, setDraftConflict] = useState(initial.raw === undefined);
+  const lastPersisted = useRef({ ...current.current });
   const persist = () => {
     if (saved.current) return;
+    const previous = lastPersisted.current;
+    const draft = current.current;
+    if (
+      previous.doc === draft.doc &&
+      previous.areas === draft.areas &&
+      previous.labels === draft.labels &&
+      previous.name === draft.name &&
+      previous.id === draft.id
+    ) {
+      draftFailed.current = false;
+      return;
+    }
+    if (draftBase.current === undefined) {
+      draftFailed.current = true;
+      return;
+    }
     try {
       const key = draftKey(draftOwner()?.id);
       const next = JSON.stringify({
@@ -555,7 +567,11 @@ export function TemplateMaker({
         regions: current.current.areas,
         frames: frames.current,
       });
-      if (next === draftBase.current) return;
+      if (next === draftBase.current) {
+        lastPersisted.current = { ...draft };
+        draftFailed.current = false;
+        return;
+      }
       if (localStorage.getItem(key) !== draftBase.current) {
         if (!draftFailed.current)
           onNotice("其他窗口已更新草稿。请另存为新模板，保留两份修改。");
@@ -565,6 +581,7 @@ export function TemplateMaker({
       }
       localStorage.setItem(key, next);
       draftBase.current = next;
+      lastPersisted.current = { ...draft };
       draftFailed.current = false;
     } catch {
       draftFailed.current = true;
@@ -577,6 +594,8 @@ export function TemplateMaker({
   }, [doc, name, id, areas, labels]);
   useEffect(() => {
     mounted.current = true;
+    if (initial.raw === undefined)
+      onNotice("未能读取原模板草稿，已保留原数据。修改后请另存为新模板。");
     canLeave.current = () => {
       persist();
       return (
@@ -585,19 +604,18 @@ export function TemplateMaker({
         window.confirm("最新模板修改尚未保存。离开会丢失这些修改，仍要离开吗？")
       );
     };
-    const guard = (event: BeforeUnloadEvent) => {
+    const flushDraft = () => {
+      apiRef.current?.flush();
       persist();
-      if (!draftFailed.current || saved.current) return;
-      event.preventDefault();
-      event.returnValue = true;
     };
-    window.addEventListener("beforeunload", guard);
-    window.addEventListener("pagehide", persist);
+    const unwatch = watchDraft(
+      flushDraft,
+      () => draftFailed.current && !saved.current,
+    );
     return () => {
       canLeave.current = null;
       mounted.current = false;
-      window.removeEventListener("beforeunload", guard);
-      window.removeEventListener("pagehide", persist);
+      unwatch();
       persist();
     };
   }, []);
@@ -759,6 +777,30 @@ export function TemplateMaker({
         className="maker-new"
         onClick={() => {
           apiRef.current?.flush();
+          persist();
+          if (draftFailed.current || draftBase.current === undefined) {
+            onNotice("当前草稿尚未安全保存，请先另存为新模板。");
+            return;
+          }
+          let existing: string | null;
+          try {
+            existing = localStorage.getItem(draftKey());
+          } catch {
+            onNotice("无法检查已有模板草稿，请稍后重试。");
+            return;
+          }
+          if (!draftOwner() && existing !== draftBase.current) {
+            setDraftConflict(true);
+            onNotice("其他窗口已更新草稿，请先另存为新模板。");
+            return;
+          }
+          if (
+            existing &&
+            !window.confirm("新建会替换尚未发布的模板草稿。确认继续吗？")
+          )
+            return;
+          draftBase.current = existing;
+          setDraftConflict(false);
           const next = initialDraftFresh();
           frames.current = undefined;
           history.current = { past: [], future: [] };
