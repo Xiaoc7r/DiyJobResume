@@ -1,4 +1,5 @@
-import { watchDraft } from "./draftEvents";
+import { useResumeLibrary } from "./useResumeLibrary";
+import { withWriteLock } from "./storageLock";
 import {
   useCallback,
   useEffect,
@@ -53,23 +54,21 @@ import {
   blockRange,
   groupEnd,
 } from "./flow";
-import type {
-  Resume,
-  Line,
-  Piece,
-  Settings,
-  Picture,
-  Kind,
-  Template,
-} from "./flow";
-import { lineHtml, editableText, rowStyle } from "./render";
+import type { Resume, Line, Piece, Settings, Picture, Kind } from "./flow";
+import { editableText } from "./render";
+import { SimpleInput, Editable } from "./EditableRows";
 import { resumeFonts, useResumeFont } from "./resumeFonts";
 import { ResumeFontSelect, useFontPicker } from "./ToolbarAppearance";
 import { SelectionTools, paragraphOptions } from "./SelectionTools";
 import { toggleRichMark } from "./richMarks";
 import { selectionRemainder, replaceRows } from "./replaceRows";
 import { withColumns } from "./formatting";
-import { NumericInput, holdDrag, trackPointer } from "./interaction";
+import {
+  afterPaint,
+  NumericInput,
+  holdDrag,
+  trackPointer,
+} from "./interaction";
 import "./ui-theme.css";
 import { MarkdownNumbers } from "./MarkdownNumbers";
 import { STARTER_PAGE, reconcileExample } from "./starter";
@@ -77,7 +76,7 @@ import { rowMeasurements } from "./paperLayout";
 import { useAppearance } from "./useAppearance";
 import { NumberField } from "./NumberField";
 import { installPrintLayout } from "./printLinks";
-import { exportFilename } from "./exportName";
+import { exportFilename, downloadFile, downloadResume } from "./exportName";
 import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import { SourceToolbar } from "./SourceToolbar";
 import { flowPaperCount } from "./freeform";
@@ -87,6 +86,8 @@ import {
   applyUserTemplate,
   loadUserTemplates,
   removeUserTemplate,
+  draftKey,
+  TEMPLATES_KEY,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
 import { UserTemplateCard } from "./UserTemplateCard";
@@ -105,31 +106,18 @@ import { FreeLoading } from "./FreeLoading";
 import { NoticeToast, useNotice } from "./NoticeToast";
 import { useHelpBeacon } from "./useHelpBeacon";
 
-import {
-  blankResume,
-  cloneResume,
-  loadLibrary,
-  saveLibrary,
-  largeLibrary,
-  LibraryConflictError,
-  LibraryReadError,
-  uniqueName,
-} from "./docs";
+import { loadLibrary } from "./docs";
 import type { DocEntry } from "./docs";
 import { CustomCss, compileCustomCss } from "./CustomCss";
 import { usePdfExport } from "./usePdfExport";
 import { ExportReview, pdfDestinationHint } from "./ExportReview";
 import type { FreeStudioApi } from "./FreeStudio";
-import type { FreeDocument, SourceDesign } from "./freeform";
-import {
-  applySourceContentStyle,
-  sourceContentStyle,
-  sourceFrameStyle,
-} from "./freeform";
+import type { FreeDocument } from "./freeform";
 import { FreeLayers, usePaperLayers } from "./FreeLayers";
 import type { LayerSvg } from "./FreeLayers";
 import { readViewPrefs, saveViewPrefs } from "./viewPrefs";
 import {
+  mdCaretTop,
   cursorOffset,
   placeCursor,
   textRangeOf,
@@ -165,310 +153,6 @@ const TemplateMaker = lazyPanel("模板制造", async () => ({
   default: (await import("./TemplateMaker")).TemplateMaker,
 }));
 
-function saveFile(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type })),
-    a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function mdCaretTop(el: HTMLTextAreaElement, position: number) {
-  const style = window.getComputedStyle(el),
-    mirror = document.createElement("div");
-  [
-    "font-family",
-    "font-size",
-    "font-weight",
-    "font-style",
-    "letter-spacing",
-    "line-height",
-    "text-transform",
-    "text-indent",
-    "padding-top",
-    "padding-right",
-    "padding-bottom",
-    "padding-left",
-    "border-top-width",
-    "border-right-width",
-    "border-bottom-width",
-    "border-left-width",
-    "box-sizing",
-    "tab-size",
-  ].forEach((name) =>
-    mirror.style.setProperty(name, style.getPropertyValue(name)),
-  );
-  mirror.style.position = "absolute";
-  mirror.style.top = "0";
-  mirror.style.left = "0";
-  mirror.style.visibility = "hidden";
-  mirror.style.whiteSpace = "pre-wrap";
-  mirror.style.overflowWrap = "break-word";
-  mirror.style.width = el.clientWidth + "px";
-  mirror.textContent = el.value.slice(0, position);
-  const marker = document.createElement("span");
-  marker.textContent = "\u200b";
-  mirror.appendChild(marker);
-  document.body.appendChild(mirror);
-  // 用两个 rect 的差，避免 offsetTop 在不同浏览器里对 padding 解释不一致
-  const top =
-    marker.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
-  mirror.remove();
-  return top;
-}
-function SimpleInput({
-  line,
-  index,
-  onChange,
-  onFocus,
-  onEnter,
-  onSlash,
-  onBackspace,
-}: {
-  line: Line;
-  index: number;
-  onChange: (value: string) => void;
-  onFocus: () => void;
-  onEnter: () => void;
-  onSlash: () => void;
-  onBackspace: () => void;
-}) {
-  const el = useRef<HTMLDivElement>(null),
-    composing = useRef(false),
-    html = lineHtml(line);
-  useLayoutEffect(() => {
-    if (
-      el.current &&
-      !composing.current &&
-      (editableText(el.current) !== line.text ||
-        !!el.current.querySelector(":scope > .entry-cell") !==
-          (line.kind === "entry" && line.text.includes(" | ")))
-    ) {
-      const offset = el.current.contains(
-        window.getSelection()?.anchorNode || null,
-      )
-        ? cursorOffset(el.current)
-        : null;
-      el.current.innerHTML = html;
-      if (offset !== null) placeCursor(el.current, offset);
-    }
-  }, [html, line]);
-  const flush = () => {
-    if (el.current && !composing.current) onChange(editableText(el.current));
-  };
-  return (
-    <div
-      ref={el}
-      data-simple={line.id}
-      tabIndex={0}
-      data-order={line.order || 1}
-      className={`simple-input simple-${line.kind}`}
-      contentEditable
-      suppressContentEditableWarning
-      role="textbox"
-      aria-multiline="true"
-      aria-label={`${kindLabels[line.kind]} ${index + 1}`}
-      onFocus={onFocus}
-      onInput={flush}
-      onKeyDown={(e) => {
-        if (e.key === "/" && !line.text && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          onSlash();
-          return;
-        }
-        if (
-          e.key === "Backspace" &&
-          !e.nativeEvent.isComposing &&
-          (cursorOffset(e.currentTarget) === 0 ||
-            !e.currentTarget.textContent) &&
-          window.getSelection()?.isCollapsed
-        ) {
-          e.preventDefault();
-          onBackspace();
-          return;
-        }
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-          const range = window.getSelection()?.rangeCount
-            ? window.getSelection()!.getRangeAt(0)
-            : null;
-          if (
-            range &&
-            (!e.currentTarget.contains(range.startContainer) ||
-              !e.currentTarget.contains(range.endContainer))
-          )
-            return;
-          e.preventDefault();
-          if (e.shiftKey) document.execCommand("insertLineBreak");
-          else onEnter();
-        }
-      }}
-      onCompositionStart={() => {
-        composing.current = true;
-      }}
-      onCompositionEnd={() => {
-        composing.current = false;
-        flush();
-      }}
-    />
-  );
-}
-function Editable({
-  piece,
-  stale,
-  template,
-  contact,
-  settings,
-  selected,
-  armed,
-  onSelect,
-  onChange,
-  onEnter,
-  onRemove,
-  onDrop,
-  onMove,
-  onBlur,
-  ghost = false,
-  flashing = false,
-  allowDrop,
-  design,
-  freeMode = false,
-  header = false,
-}: {
-  piece: Piece;
-  stale: boolean;
-  design?: SourceDesign;
-  freeMode?: boolean;
-  header?: boolean;
-  template: Template;
-  contact: boolean;
-  settings: Settings;
-  selected: boolean;
-  armed: boolean;
-  onSelect: () => void;
-  onChange: (text: string) => void;
-  onEnter: (row: HTMLElement) => void;
-  onRemove: () => void;
-  onDrop: (id: string) => void;
-  onMove: (target: string, after: boolean) => void;
-  onBlur: () => void;
-  ghost?: boolean;
-  flashing?: boolean;
-  allowDrop: (lineId: string) => ((id: string) => boolean) | undefined;
-}) {
-  const el = useRef<HTMLDivElement>(null);
-  const composing = useRef(false);
-  const renderedHtml = useRef("");
-  const text = piece.line.text.slice(piece.start, piece.end);
-  const html = lineHtml(piece.line, text, template);
-  // Frame geometry changes independently of the editable text and inline tags.
-  const tags = design?.tags;
-  useLayoutEffect(() => {
-    const row = el.current;
-    // Keep the browser's edit intact until the new pagination is ready to read it.
-    if (!row || stale || composing.current) return;
-    if (
-      (renderedHtml.current !== html && row.innerHTML !== html) ||
-      editableText(row) !== text
-    ) {
-      const offset = document.activeElement === row ? cursorOffset(row) : null;
-      row.innerHTML = html;
-      if (offset !== null) placeCursor(row, offset);
-    }
-    renderedHtml.current = html;
-    row.querySelectorAll<HTMLElement>("code").forEach((code, i) => {
-      code.dataset.freeTag = String(i);
-      code.removeAttribute("style");
-      applySourceContentStyle(code, tags?.[i]);
-    });
-  }, [html, text, stale, tags, piece.line]);
-  const flush = () => {
-    if (el.current && !composing.current) onChange(editableText(el.current));
-  };
-  return (
-    <div
-      className={`paper-row ${ghost ? "ghost-row" : ""} ${selected ? "selected" : ""} ${armed ? "armed" : ""} ${flashing ? "flash-row" : ""}`}
-      style={sourceFrameStyle(design)}
-      data-preview={ghost ? "true" : undefined}
-      onPointerDown={(e) => {
-        if (!ghost && !freeMode)
-          holdDrag(e, piece.line.id, onMove, 350, allowDrop(piece.line.id));
-      }}
-      data-line={piece.line.id}
-      data-start={piece.start}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("application/x-resume-line")) {
-          e.preventDefault();
-          e.currentTarget.classList.add("drop-target");
-        }
-      }}
-      onDragLeave={(e) => e.currentTarget.classList.remove("drop-target")}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.currentTarget.classList.remove("drop-target");
-        onDrop(e.dataTransfer.getData("application/x-resume-line"));
-      }}
-    >
-      <div
-        ref={el}
-        data-edit={piece.line.id}
-        data-order={piece.line.order || 1}
-        data-part={piece.start}
-        data-end={piece.end}
-        data-line-align={piece.line.align}
-        role="textbox"
-        aria-label={`简历${kindLabels[piece.line.kind]}：${piece.line.text.slice(0, 25)}`}
-        contentEditable={!ghost}
-        suppressContentEditableWarning
-        className={`flow-row row-${piece.line.kind} ${contact ? "row-contact" : ""} ${piece.continued ? "continued" : ""} ${header ? "row-header" : ""}`}
-        style={{
-          ...rowStyle(piece.line, settings, piece.continued),
-          ...sourceContentStyle(design),
-        }}
-        onFocus={onSelect}
-        onClick={onSelect}
-        onInput={flush}
-        onCompositionStart={() => {
-          composing.current = true;
-        }}
-        onCompositionEnd={() => {
-          composing.current = false;
-          flush();
-        }}
-        onPaste={(e) => {
-          e.preventDefault();
-          document.execCommand(
-            "insertText",
-            false,
-            e.clipboardData.getData("text/plain"),
-          );
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter" && !e.shiftKey) {
-            const selection = window.getSelection();
-            if (
-              selection?.rangeCount &&
-              !e.currentTarget.contains(
-                selection.getRangeAt(0).commonAncestorContainer,
-              )
-            )
-              return;
-            e.preventDefault();
-            onEnter(e.currentTarget);
-          }
-          if (e.key === "Backspace" && !e.currentTarget.textContent) {
-            e.preventDefault();
-            onRemove();
-          }
-          if (e.key === "Escape") {
-            e.currentTarget.blur();
-            onBlur();
-          }
-        }}
-      />
-    </div>
-  );
-}
 function AppearanceToggle() {
   const { dark, toggle: toggleAppearance } = useAppearance();
   return (
@@ -489,18 +173,8 @@ export default function Studio() {
 
   const [tourOpen, setTourOpen] = useState(false);
   const helpBeacon = useHelpBeacon();
-  const [boot] = useState(loadLibrary),
-    [docs, setDocs] = useState(boot.library.items),
-    [activeId, setActiveId] = useState(boot.library.activeId);
-  const docsRef = useRef(docs);
-  docsRef.current = docs;
+  const [boot] = useState(loadLibrary);
   const lastFreePages = useRef(new Map<string, number>());
-  const activeIdRef = useRef(activeId);
-  activeIdRef.current = activeId;
-  const [doc, setDoc] = useState(
-    () =>
-      boot.library.items.find((item) => item.id === boot.library.activeId)!.doc,
-  );
   const freeApi = useRef<FreeStudioApi | null>(null);
   const freeEntryLayout = useRef<{
     id: string;
@@ -510,18 +184,36 @@ export default function Studio() {
     >;
   } | null>(null);
   const [freeEntering, setFreeEntering] = useState(false);
-  const ref = useRef(doc);
-  ref.current = doc;
   const [past, setPast] = useState<Resume[]>([]),
     [future, setFuture] = useState<Resume[]>([]),
     lastGroup = useRef({ key: "", time: 0 });
   const { notice, setNotice, dismissNotice } = useNotice(boot.notice);
-  const saveFailed = useRef(!!boot.readBlocked);
-  const warnedSize = useRef(false);
-  const [saved, setSaved] = useState(
-      boot.readBlocked ? "读取失败，未保存" : "已保存到本机",
+  const {
+    doc,
+    setDoc,
+    ref,
+    docs,
+    activeId,
+    activeIdRef,
+    saved,
+    saveFailed,
+    confirmDelete,
+    setConfirmDelete,
+    createDoc,
+    removeDoc,
+    importDoc,
+    openDoc,
+    conflict,
+    keepBoth,
+  } = useResumeLibrary({
+    boot,
+    flushCanvas: () => freeApi.current?.flush(),
+    setNotice,
+    onActivate: activate,
+  });
+  const [mode, setMode] = useState<"simple" | "md" | "free" | "maker">(
+      "simple",
     ),
-    [mode, setMode] = useState<"simple" | "md" | "free" | "maker">("simple"),
     [tab, setTab] = useState<"templates" | "modules">("templates");
   const [selected, setSelected] = useState(""),
     [armed, setArmed] = useState(""),
@@ -539,7 +231,6 @@ export default function Studio() {
     [modal, setModal] = useState<"type" | null>(null),
     [fileMenu, setFileMenu] = useState(false),
     [docMenu, setDocMenu] = useState(false),
-    [confirmDelete, setConfirmDelete] = useState(false),
     [mobile, setMobile] = useState<"editor" | "preview" | "library">("preview");
   const pointerSession = useRef<(() => void) | null>(null);
   useLayoutEffect(
@@ -944,98 +635,32 @@ export default function Studio() {
     onNotice: setNotice,
     onChange: (font) => settings({ font }),
   });
-  function reportSaveFailure(error: unknown) {
-    if (!saveFailed.current)
-      setNotice(
-        error instanceof LibraryConflictError
-          ? error.message
-          : error instanceof DOMException && error.name === "QuotaExceededError"
-            ? "本机存储空间不足，请先下载备份，再清理不用的简历。"
-            : "浏览器未能保存最新修改，请先下载备份。",
+  async function deleteTemplate(template: UserTemplate) {
+    try {
+      const draft = localStorage.getItem(draftKey(template.id));
+      if (
+        draft !== null &&
+        !window.confirm("这套模板还有未发布的草稿。确认同时删除模板和草稿吗？")
+      )
+        return;
+      await withWriteLock(TEMPLATES_KEY, () =>
+        setUserTemplates(
+          removeUserTemplate(template.id, template.updatedAt, draft),
+        ),
       );
-    saveFailed.current = true;
-    setSaved(
-      error instanceof LibraryReadError ? "读取失败，未保存" : "保存失败",
-    );
-  }
-  function savedLocally() {
-    saveFailed.current = false;
-    setSaved("已保存到本机");
-    if (!largeLibrary()) warnedSize.current = false;
-    else if (!warnedSize.current) {
-      warnedSize.current = true;
-      setNotice("本机简历占用空间较多，建议在「文件」中下载可编辑备份。");
+    } catch (error) {
+      setNotice(
+        error instanceof DOMException
+          ? "无法删除模板，请检查本机存储权限。"
+          : (error as Error).message,
+      );
     }
   }
   function downloadBackup() {
     freeApi.current?.flush();
-    saveFile(
-      exportFilename(ref.current.name, "json"),
-      JSON.stringify(ref.current, null, 2),
-      "application/json",
-    );
+    downloadResume(ref.current);
     setFileMenu(false);
   }
-  // 把当前文档写回简历列表（切文档、新建、删除前也会调用一次）
-  const flushSave = () => {
-    freeApi.current?.flush();
-    const current = ref.current,
-      name = current.name.trim() || "未命名简历",
-      id = activeIdRef.current;
-    const existing = docsRef.current.find((item) => item.id === id);
-    const items =
-      existing?.doc === current && existing.name === name
-        ? docsRef.current
-        : docsRef.current.map((item) =>
-            item.id === id
-              ? { ...item, name, updatedAt: Date.now(), doc: current }
-              : item,
-          );
-    docsRef.current = items;
-    setDocs(items);
-    try {
-      const saved = saveLibrary({ activeId: id, items });
-      docsRef.current = saved.items;
-      setDocs(saved.items);
-      savedLocally();
-    } catch (error) {
-      reportSaveFailure(error);
-    }
-    return docsRef.current;
-  };
-  useEffect(() => {
-    if (boot.readBlocked && doc === boot.library.items[0].doc) return;
-    if (!saveFailed.current) setSaved("保存中…");
-    let pending = true;
-    const save = () => {
-      try {
-        flushSave();
-        pending = false;
-      } catch (error) {
-        reportSaveFailure(error);
-      }
-    };
-    const t = setTimeout(save, 400);
-    const unwatch = watchDraft(
-      () => {
-        try {
-          freeApi.current?.flush();
-          if (pending || saveFailed.current || ref.current !== doc) {
-            clearTimeout(t);
-            save();
-          }
-        } catch (error) {
-          reportSaveFailure(error);
-        }
-      },
-      () => saveFailed.current,
-    );
-    return () => {
-      clearTimeout(t);
-      unwatch();
-    };
-  }, [doc]);
-
   // Keep the entry layout outside document history so undo cannot change the restore point.
   const rememberFreeEntry = (id: string, doc: Resume) => {
     const { settings, template, templateStyle, pictures, freeform } = doc;
@@ -1051,22 +676,7 @@ export default function Studio() {
     };
   };
   // 换到某一份：撤销栈、预览、选中都按文档隔离，避免跨文档撤销
-  const activate = (entry: DocEntry, items: DocEntry[]) => {
-    try {
-      const saved = saveLibrary({ activeId: entry.id, items });
-      items = saved.items;
-      entry = items.find((item) => item.id === entry.id)!;
-    } catch (error) {
-      reportSaveFailure(error);
-      if (
-        !(
-          error instanceof LibraryConflictError ||
-          error instanceof LibraryReadError
-        )
-      )
-        setNotice("无法保存，未切换或删除简历。请先下载备份。");
-      return false;
-    }
+  function activate(entry: DocEntry) {
     const stayInFree = entry.doc.freeform && mode === "free";
     pendingPaperEdit.current =
       pendingSimpleCaret.current =
@@ -1076,12 +686,6 @@ export default function Studio() {
     if (stayInFree) rememberFreeEntry(entry.id, entry.doc);
     else freeEntryLayout.current = null;
     setMode(stayInFree ? "free" : "simple");
-    docsRef.current = items;
-    setDocs(items);
-    activeIdRef.current = entry.id;
-    setActiveId(entry.id);
-    ref.current = entry.doc;
-    setDoc(entry.doc);
     setPast([]);
     setFuture([]);
     lastGroup.current = { key: "", time: 0 };
@@ -1090,67 +694,7 @@ export default function Studio() {
     previewScroll.current = null;
     setSelected("");
     setDocMenu(false);
-    setConfirmDelete(false);
-    savedLocally();
-    return true;
-  };
-  const openDoc = (id: string) => {
-    setDocMenu(false);
-    setConfirmDelete(false);
-    if (id === activeIdRef.current) return;
-    flushSave();
-    const target = docsRef.current.find((item) => item.id === id);
-    if (target) activate(target, docsRef.current);
-  };
-  const createDoc = (mode: "blank" | "copy", template = doc.template) => {
-    flushSave();
-    const items = docsRef.current,
-      name = uniqueName(
-        items.map((item) => item.name),
-        mode === "blank"
-          ? template === "blank"
-            ? "空白简历"
-            : "未命名简历"
-          : `${ref.current.name || "简历"} 副本`,
-      ),
-      next =
-        mode === "blank"
-          ? blankResume(template, name)
-          : cloneResume(ref.current, name),
-      entry: DocEntry = { id: uid(), name, updatedAt: Date.now(), doc: next };
-    if (!activate(entry, [entry, ...items])) return;
-    setNotice(`已新建「${name}」`);
-  };
-  const importDoc = (incoming: Resume) => {
-    flushSave();
-    const items = docsRef.current,
-      name = uniqueName(
-        items.map((item) => item.name),
-        (incoming.name || "导入的简历").slice(0, 40),
-      ),
-      entry: DocEntry = {
-        id: uid(),
-        name,
-        updatedAt: Date.now(),
-        doc: { ...incoming, name },
-      };
-    if (!activate(entry, [entry, ...items])) return;
-    setNotice(`已导入「${name}」`);
-  };
-  const removeDoc = () => {
-    if (docsRef.current.length < 2) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    const index = docsRef.current.findIndex(
-      (item) => item.id === activeIdRef.current,
-    );
-    const removed = docsRef.current[index];
-    const remaining = docsRef.current.filter((item) => item.id !== removed.id);
-    if (!activate(remaining[Math.max(0, index - 1)], remaining)) return;
-    setNotice(`已删除「${removed.name}」`);
-  };
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -2025,9 +1569,7 @@ export default function Studio() {
         throw new Error("简历内容已变化，请重新进入自由模式，最新编辑已保留。");
     };
     try {
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve)),
-      );
+      await afterPaint();
       const { captureFreeform, promoteAnchoredPictures } = await import(
         "./freeCapture"
       );
@@ -2631,7 +2173,11 @@ export default function Studio() {
                     aria-checked={item.id === activeId}
                     className={item.id === activeId ? "active" : ""}
                     title={item.name}
-                    onClick={() => openDoc(item.id)}
+                    onClick={() => {
+                      setDocMenu(false);
+                      setConfirmDelete(false);
+                      openDoc(item.id);
+                    }}
                   >
                     <span>{item.name}</span>
                     {item.id === activeId && <Check size={13} />}
@@ -2670,6 +2216,7 @@ export default function Studio() {
           role="status"
         >
           {saved}
+          {conflict && <button onClick={keepBoth}>另存副本</button>}
           {saved.includes("失败") && (
             <button onClick={downloadBackup}>下载备份</button>
           )}
@@ -2779,7 +2326,7 @@ export default function Studio() {
                 </button>
                 <button
                   onClick={() => {
-                    saveFile(
+                    downloadFile(
                       exportFilename(doc.name, "md"),
                       source,
                       "text/markdown",
@@ -3324,16 +2871,7 @@ export default function Studio() {
                             }
                             onEdit={() => openMaker(template)}
                             onDelete={() => {
-                              try {
-                                setUserTemplates(
-                                  removeUserTemplate(
-                                    template.id,
-                                    template.updatedAt,
-                                  ),
-                                );
-                              } catch (error) {
-                                setNotice((error as Error).message);
-                              }
+                              void deleteTemplate(template);
                             }}
                           />
                         ))}

@@ -259,3 +259,26 @@ test("a missing page stops export before the browser gets a partial document", a
   await button(page, "重新导出").click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
 });
+
+test("an interrupted print without afterprint releases staged pages and title on return to editing", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("diyjobresume.pdfDestination.seen", "1");
+    window.print = () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      document.body.dataset.printed = "yes";
+    };
+  });
+  await page.goto("/");
+  const original = await page.title();
+  await tab(page, "自由模式");
+  await page.locator(".free-canvas-host").waitFor();
+  await page.locator(".app-header button.primary").click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await expect(page.locator(".free-print article").first()).toBeAttached();
+  await title(page).click();
+  await expect(page).toHaveTitle(original);
+  await expect(page.locator(".free-print article")).toHaveCount(0);
+  await expect(button(page, "本页 PNG")).toBeEnabled();
+});

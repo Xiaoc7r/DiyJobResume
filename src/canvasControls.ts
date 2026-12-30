@@ -1,5 +1,5 @@
-import { Control, Textbox, controlsUtils, util } from "fabric";
-import type { FabricObject, Point } from "fabric";
+import { ActiveSelection, Control, Textbox, controlsUtils, util } from "fabric";
+import type { Canvas, FabricObject, Point } from "fabric";
 
 /** Resize the displayed box, including its stroke, without a read/write feedback loop. */
 export function setElementSize(
@@ -132,4 +132,84 @@ export function configureCanvasControls(object: FabricObject) {
   });
   object.controls = controls;
   if (object.canvas) object.setCoords();
+}
+
+export const canvasDefaults = {
+  originX: "left" as const,
+  originY: "top" as const,
+  cornerColor: "#b8755970",
+  borderColor: "#b8755980",
+  cornerStyle: "circle" as const,
+  transparentCorners: true,
+  cornerSize: 7,
+  padding: 2,
+};
+export type Alignment =
+  | "left"
+  | "center"
+  | "right"
+  | "top"
+  | "middle"
+  | "bottom";
+
+export function arrangeSelection(
+  c: Canvas,
+  action: Alignment | "distributeX" | "distributeY",
+  page: { width: number; height: number },
+) {
+  const objects = c.getActiveObjects();
+  const distribute = action === "distributeX" || action === "distributeY";
+  if (objects.length < (distribute ? 3 : 1)) return;
+  // Selection coordinates are relative to the group until it is released.
+  c.discardActiveObject();
+  const horizontal =
+    action === "left" ||
+    action === "center" ||
+    action === "right" ||
+    action === "distributeX";
+  const position = horizontal ? "left" : "top",
+    size = horizontal ? "width" : "height";
+  const bounds = objects.map((object) => {
+    const rect = object.getBoundingRect();
+    return { object, start: rect[position], length: rect[size] };
+  });
+  const move = (item: (typeof bounds)[number], target: number) => {
+    item.object[position] += target - item.start;
+    item.object.setCoords();
+  };
+  if (distribute) {
+    bounds.sort((a, b) => a.start - b.start);
+    const last = bounds.at(-1)!;
+    let target = bounds[0].start;
+    const gap =
+      (last.start +
+        last.length -
+        target -
+        bounds.reduce((sum, r) => sum + r.length, 0)) /
+      (bounds.length - 1);
+    for (const item of bounds) {
+      move(item, target);
+      target += item.length + gap;
+    }
+  } else {
+    const start =
+      objects.length === 1 ? 0 : Math.min(...bounds.map((r) => r.start));
+    const end =
+      objects.length === 1
+        ? page[size]
+        : Math.max(...bounds.map((r) => r.start + r.length));
+    const fraction =
+      action === "left" || action === "top"
+        ? 0
+        : action === "right" || action === "bottom"
+          ? 1
+          : 0.5;
+    for (const item of bounds)
+      move(item, start + fraction * (end - start - item.length));
+  }
+  c.setActiveObject(
+    objects.length === 1
+      ? objects[0]
+      : new ActiveSelection(objects, { ...canvasDefaults, canvas: c }),
+  );
 }

@@ -10,17 +10,17 @@ export interface LayerSvg {
 const empty: LayerSvg = { background: "", foreground: "" };
 async function renderLayers(pages: (FreePage | undefined)[]) {
   if (!pages.some((p) => p?.canvas.objects.length)) return [];
+  return Promise.all(pages.map(renderPageLayers));
+}
+
+export async function renderPageLayers(page?: FreePage): Promise<LayerSvg> {
+  if (!page?.canvas.objects.length) return empty;
   const { sceneSvg } = await import("./freeScene");
-  return Promise.all(
-    pages.map(async (page) => {
-      if (!page?.canvas.objects.length) return empty;
-      const [background, foreground] = await Promise.all([
-        sceneSvg(page, "background"),
-        sceneSvg(page, "foreground"),
-      ]);
-      return { background, foreground };
-    }),
-  );
+  const [background, foreground] = await Promise.all([
+    sceneSvg(page, "background"),
+    sceneSvg(page, "foreground"),
+  ]);
+  return { background, foreground };
 }
 export function usePaperLayers(pages?: (FreePage | undefined)[]) {
   const resource = useArtwork(pages, renderLayers);

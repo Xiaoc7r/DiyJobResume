@@ -335,3 +335,8 @@ export function holdDrag(
   if (holdMs) timer = window.setTimeout(activate, holdMs);
   else activate();
 }
+
+export const afterPaint = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );

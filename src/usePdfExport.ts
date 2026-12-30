@@ -1,3 +1,4 @@
+import { afterPaint } from "./interaction";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { Resume } from "./flow";
@@ -78,10 +79,6 @@ function limited<T>(task: Promise<T>, ms: number) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
-const paint = () =>
-  new Promise<void>((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-  );
 export function usePdfExport(options: Options) {
   const tip = usePdfDestinationTip();
   const latest = useRef(options);
@@ -132,7 +129,7 @@ export function usePdfExport(options: Options) {
           throw new DocumentChanged();
         prepared?.assertCurrent();
       };
-      await paint();
+      await afterPaint();
       assertCurrent();
       if (free && !freeApi.current?.ready()) {
         const end = performance.now() + 8000;
@@ -163,7 +160,7 @@ export function usePdfExport(options: Options) {
       assertCurrent();
       enter("LAYER");
       await limited(latest.current.prepareArtwork(), 10000);
-      await paint();
+      await afterPaint();
       assertCurrent();
       if (free) {
         if (!freeApi.current?.ready()) throw new DocumentChanged();
@@ -171,7 +168,7 @@ export function usePdfExport(options: Options) {
           freeApi.current.preparePrint(controller.signal),
           15000,
         );
-        await paint();
+        await afterPaint();
         assertCurrent();
       }
       enter("LAYOUT");

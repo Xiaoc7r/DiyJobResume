@@ -73,6 +73,12 @@ export function loadUserTemplates(): UserTemplate[] {
     return [];
   }
 }
+export class TemplateConflictError extends Error {
+  constructor() {
+    super("模板已在其他页面修改或删除，请刷新后重试。");
+  }
+}
+
 function updateLibrary(
   id: string,
   expected: number | null | undefined,
@@ -81,7 +87,7 @@ function updateLibrary(
   const { items, unsupported } = readLibrary();
   const previous = items.find((item) => item.id === id);
   if (expected !== undefined && (previous?.updatedAt ?? null) !== expected)
-    throw new Error("模板已在其他页面修改或删除，请刷新后重试。");
+    throw new TemplateConflictError();
   const next = items.filter((item) => item.id !== id);
   if (value) {
     if (previous)
@@ -100,9 +106,17 @@ export function saveUserTemplate(
 ) {
   return updateLibrary(template.id, expected, readUserTemplate(template));
 }
-export function removeUserTemplate(id: string, expected?: number) {
+export function removeUserTemplate(
+  id: string,
+  expected?: number,
+  expectedDraft: string | null = null,
+) {
+  const key = draftKey(id);
+  if (localStorage.getItem(key) !== expectedDraft)
+    throw new TemplateConflictError();
   const items = updateLibrary(id, expected);
-  localStorage.removeItem(draftKey(id));
+  if (expectedDraft !== null && localStorage.getItem(key) === expectedDraft)
+    localStorage.removeItem(key);
   return items;
 }
 export function applyUserTemplate(doc: Resume, template: UserTemplate): Resume {

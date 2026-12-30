@@ -1,3 +1,4 @@
+import type { Resume } from "./flow";
 export const cancelledPrint = "diyjobresume:print-failed";
 
 export class DocumentChanged extends Error {
@@ -31,9 +32,28 @@ export function printResume(name: string) {
   const restore = () => {
     document.title = title;
     window.removeEventListener("afterprint", restore);
+    window.removeEventListener("pointerdown", resumeEditing, true);
+    window.removeEventListener("keydown", resumeEditing, true);
+    window.removeEventListener("pagehide", resumeEditing);
+    printMedia?.removeEventListener?.("change", mediaChanged);
     restorePrintTitle = undefined;
   };
+  // Some print hosts return without afterprint. Do not use a timer:
+  // a slow printer or an open print preview may still need the staged pages.
+  const printMedia = window.matchMedia?.("print");
+  const resumeEditing = () => {
+    if (printMedia?.matches) return;
+    restore();
+    window.dispatchEvent(new Event(cancelledPrint));
+  };
+  const mediaChanged = (event: MediaQueryListEvent) => {
+    if (!event.matches) resumeEditing();
+  };
   restorePrintTitle = restore;
+  window.addEventListener("pointerdown", resumeEditing, true);
+  window.addEventListener("keydown", resumeEditing, true);
+  window.addEventListener("pagehide", resumeEditing);
+  printMedia?.addEventListener?.("change", mediaChanged);
   window.addEventListener("afterprint", restore, { once: true });
   document.title = exportFilename(name, "");
   try {
@@ -43,4 +63,28 @@ export function printResume(name: string) {
     window.dispatchEvent(new Event(cancelledPrint));
     throw error;
   }
+}
+
+export function downloadUrl(name: string, url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+
+export function downloadFile(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  try {
+    downloadUrl(name, url);
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+}
+
+export function downloadResume(doc: Resume) {
+  downloadFile(
+    exportFilename(doc.name, "json"),
+    JSON.stringify(doc, null, 2),
+    "application/json",
+  );
 }

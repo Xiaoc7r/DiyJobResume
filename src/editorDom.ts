@@ -194,3 +194,47 @@ export function restorePaperCaret(
     offset -= length;
   }
 }
+
+export function mdCaretTop(el: HTMLTextAreaElement, position: number) {
+  const style = window.getComputedStyle(el),
+    mirror = document.createElement("div");
+  [
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "letter-spacing",
+    "line-height",
+    "text-transform",
+    "text-indent",
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width",
+    "box-sizing",
+    "tab-size",
+  ].forEach((name) =>
+    mirror.style.setProperty(name, style.getPropertyValue(name)),
+  );
+  mirror.style.position = "absolute";
+  mirror.style.top = "0";
+  mirror.style.left = "0";
+  mirror.style.visibility = "hidden";
+  mirror.style.whiteSpace = "pre-wrap";
+  mirror.style.overflowWrap = "break-word";
+  mirror.style.width = el.clientWidth + "px";
+  mirror.textContent = el.value.slice(0, position);
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  // 用两个 rect 的差，避免 offsetTop 在不同浏览器里对 padding 解释不一致
+  const top =
+    marker.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
+  mirror.remove();
+  return top;
+}
