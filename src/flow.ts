@@ -279,7 +279,7 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
     } else if (/^[-*]\s/.test(row)) {
       kind = "bullet";
       text = row.slice(2);
-    } else if (/^\d+[.)]\s/.test(row)) {
+    } else if (/^\d{1,15}[.)]\s/.test(row)) {
       return {
         kind: "ordered",
         text: row.replace(/^\d+[.)]\s+/, ""),
@@ -337,14 +337,27 @@ export function parseMarkdown(source: string, previous: Line[] = []): Line[] {
   }
   return result;
 }
+function linePrefix(line: Line) {
+  return line.kind === "ordered"
+    ? String(line.order || 1) + ". "
+    : prefixes[line.kind];
+}
+
 export const toMarkdown = (lines: Line[]) =>
-  lines
-    .map(
-      (l) =>
-        (l.kind === "ordered" ? `${l.order || 1}. ` : prefixes[l.kind]) +
-        l.text,
-    )
-    .join("\n");
+  lines.map((line) => linePrefix(line) + line.text).join("\n");
+
+// Apply the same limit to rich editing, template inserts and backup restore.
+// Count Markdown delimiters without building a second copy of the document.
+export function exceedsTextLimit(lines: Line[]) {
+  if (lines.length > maxResumeLines) return true;
+  let length = lines.length - 1;
+  for (const line of lines) {
+    length += line.text.length + linePrefix(line).length;
+    if (length > maxResumeChars) return true;
+  }
+  return false;
+}
+
 export const demo = demoFor("blue");
 export function initialResume(template: Template = "blue"): Resume {
   if (template !== "blank")
@@ -564,11 +577,7 @@ const hex = (v: unknown, d: string) =>
   typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 function ensureEditable(lines: Line[]) {
   if (!lines.length) lines.push({ id: uid(), kind: "text", text: "" });
-  if (
-    lines.length > maxResumeLines ||
-    toMarkdown(lines).length > maxResumeChars
-  )
-    throw new Error("备份内容过长。");
+  if (exceedsTextLimit(lines)) throw new Error("备份内容过长。");
 }
 export function readResume(raw: unknown): Resume {
   if (!raw || typeof raw !== "object")
@@ -644,7 +653,12 @@ export function readResume(raw: unknown): Resume {
       text: l.text,
       ...(isLineAlignment(l.align) ? { align: l.align } : {}),
       ...(l.kind === "ordered"
-        ? { order: Math.max(1, Math.floor(numeric(l.order, 1, 1, 9999))) }
+        ? {
+            order: Math.max(
+              1,
+              Math.floor(numeric(l.order, 1, 1, Number.MAX_SAFE_INTEGER)),
+            ),
+          }
         : {}),
     };
   });
@@ -673,6 +687,7 @@ export function readResume(raw: unknown): Resume {
       after: numeric(t.after, d.types[k].after, 0, 40),
     };
   }
+  const pictureIds = new Set<string>();
   doc.pictures = (Array.isArray(r.pictures) ? r.pictures : [])
     .slice(0, 10)
     .filter(
@@ -682,28 +697,35 @@ export function readResume(raw: unknown): Resume {
         p.src.length < maxPictureSourceLength &&
         /^data:image\/(png|jpeg|webp);base64,[a-z\d+/=]+$/i.test(p.src),
     )
-    .map((p: any) => ({
-      id:
-        typeof p.id === "string" && /^[a-z\d_-]{1,80}$/i.test(p.id)
+    .map((p: any) => {
+      const id =
+        typeof p.id === "string" &&
+        /^[a-z\d_-]{1,80}$/i.test(p.id) &&
+        !pictureIds.has(p.id)
           ? p.id
-          : uid(),
-      ...(typeof p.anchor === "string" && /^[a-z\d_-]{1,80}$/i.test(p.anchor)
-        ? { anchor: p.anchor }
-        : {}),
-      src: p.src,
-      label: str(p.label, "图片"),
-      x: numeric(p.x, 42, -5000, 5000),
-      y: numeric(p.y, 36, -5000, 5000),
-      w: numeric(p.w, 72, 1, 5000),
-      h: numeric(p.h, 72, 1, 5000),
-      ...(p.angle ? { angle: numeric(p.angle, 0, -360, 360) } : {}),
-      ...(p.hidden ? { hidden: true } : {}),
-      ...(p.locked ? { locked: true } : {}),
-      ...(p.background === "transparent" || /^#[a-f\d]{6}$/i.test(p.background)
-        ? { background: p.background }
-        : {}),
-      page: Math.floor(numeric(p.page, 0, 0, 500)),
-    }));
+          : uid();
+      pictureIds.add(id);
+      return {
+        id,
+        ...(typeof p.anchor === "string" && /^[a-z\d_-]{1,80}$/i.test(p.anchor)
+          ? { anchor: p.anchor }
+          : {}),
+        src: p.src,
+        label: str(p.label, "图片"),
+        x: numeric(p.x, 42, -5000, 5000),
+        y: numeric(p.y, 36, -5000, 5000),
+        w: numeric(p.w, 72, 1, 5000),
+        h: numeric(p.h, 72, 1, 5000),
+        ...(p.angle ? { angle: numeric(p.angle, 0, -360, 360) } : {}),
+        ...(p.hidden ? { hidden: true } : {}),
+        ...(p.locked ? { locked: true } : {}),
+        ...(p.background === "transparent" ||
+        /^#[a-f\d]{6}$/i.test(p.background)
+          ? { background: p.background }
+          : {}),
+        page: Math.floor(numeric(p.page, 0, 0, 500)),
+      };
+    });
   if (r.templateStyle !== undefined)
     doc.templateStyle = readTemplateStyle(r.templateStyle);
   if (r.freeform !== undefined) doc.freeform = readFreeDocument(r.freeform);
@@ -774,7 +796,13 @@ export function paginate(
       }
       if (needed <= capacity && used + needed > capacity) next();
     }
-    if (full <= capacity) {
+    // No split can help when even one character is taller than a fresh
+    // sheet. Keep the row intact so overflow can be reported and corrected.
+    if (
+      full <= capacity ||
+      !line.text ||
+      measure(line, line.text.slice(0, 1), false) > capacity
+    ) {
       if (used + full > capacity) next();
       pages.at(-1)!.push({
         line,
@@ -792,9 +820,19 @@ export function paginate(
         next();
         room = capacity;
       }
+      // Probe locally first. Bisecting the entire remaining text for every
+      // page repeatedly asks the browser to lay out huge off-page suffixes.
       let low = start + 1,
-        high = line.text.length,
+        high = Math.min(line.text.length, start + 256),
         best = start;
+      while (
+        high < line.text.length &&
+        measure(line, line.text.slice(start, high), start > 0) <= room
+      ) {
+        best = high;
+        low = high + 1;
+        high = Math.min(line.text.length, start + (high - start) * 2);
+      }
       while (low <= high) {
         const mid = Math.floor((low + high) / 2);
         if (measure(line, line.text.slice(start, mid), start > 0) <= room) {
@@ -807,7 +845,7 @@ export function paginate(
           next();
           continue;
         }
-        best = start + 1;
+        best = line.text.length;
       }
       if (
         best < line.text.length &&

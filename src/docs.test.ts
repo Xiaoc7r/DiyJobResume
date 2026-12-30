@@ -7,6 +7,8 @@ import {
   saveLibrary,
   uniqueName,
   LibraryConflictError,
+  LibraryReadError,
+  RECOVERY_KEY,
 } from "./docs";
 import { AGENT_TURNS_KEY, turnsKey } from "./agent";
 import { STORAGE_KEY, initialResume } from "./flow";
@@ -305,5 +307,92 @@ describe("resume library", () => {
     expect(doc.lines[0].kind).toBe("name");
     expect(doc.lines.length).toBeLessThan(6);
     expect(doc.pictures).toEqual([]);
+  });
+});
+
+describe("draft recovery", () => {
+  it("retries a temporary read failure without replacing the original resume", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const { library } = loadLibrary();
+    library.items[0].doc.name = "我的唯一原稿";
+    saveLibrary(library);
+    const before = store.dump();
+    vi.spyOn(store, "getItem").mockImplementationOnce(() => {
+      throw new Error("busy");
+    });
+    expect(loadLibrary().library.items[0].doc.name).toBe("我的唯一原稿");
+    expect(store.dump()).toEqual(before);
+  });
+  it("does not mask a legacy resume with the demo when migration is interrupted", () => {
+    const doc = blankResume("blue", "迁移前的原稿");
+    const store = memoryStorage({ [STORAGE_KEY]: JSON.stringify(doc) });
+    vi.stubGlobal("localStorage", store);
+    const get = store.getItem;
+    const read = vi.spyOn(store, "getItem").mockImplementation((key) => {
+      if (key === STORAGE_KEY) throw new Error("busy");
+      return get(key);
+    });
+    expect(loadLibrary().readBlocked).toBe(true);
+    expect(get(DOCS_KEY)).toBeNull();
+    read.mockRestore();
+    expect(loadLibrary().library.items[0].doc.name).toBe(doc.name);
+  });
+  it("never treats a failed startup read as permission to overwrite stored data", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const before = loadLibrary().library;
+    const bytes = store.dump();
+    const read = vi.spyOn(store, "getItem").mockImplementation(() => {
+      throw new Error("busy");
+    });
+    const temp = loadLibrary();
+    expect(temp.readBlocked).toBe(true);
+    read.mockRestore();
+    expect(() => saveLibrary(temp.library)).toThrow(LibraryReadError);
+    expect(store.dump()).toEqual(bytes);
+    expect(loadLibrary().library.activeId).toBe(before.activeId);
+  });
+  it("keeps a different tab's recovery when the first tab opened damaged data", () => {
+    const store = memoryStorage({ [DOCS_KEY]: "{broken" });
+    vi.stubGlobal("localStorage", store);
+    const local = loadLibrary().library;
+    const remote = JSON.stringify({
+      ...local,
+      items: [{ ...local.items[0], name: "已恢复" }],
+    });
+    store.setItem(DOCS_KEY, remote);
+    expect(() => saveLibrary(local)).toThrow(LibraryConflictError);
+    expect(store.getItem(DOCS_KEY)).toBe(remote);
+  });
+  it("aborts when another window writes during serialization", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const { library } = loadLibrary();
+    const remote = store
+      .getItem(DOCS_KEY)!
+      .replace(library.items[0].name, "另一窗口");
+    library.items[0].name = "本地版本";
+    const original = store.getItem;
+    vi.spyOn(store, "getItem").mockImplementationOnce((key) => {
+      const raw = original(key);
+      store.setItem(key, remote);
+      return raw;
+    });
+    expect(() => saveLibrary(library)).toThrow(LibraryConflictError);
+    expect(original(DOCS_KEY)).toBe(remote);
+  });
+  it("repairs duplicate document ids before edits can overwrite both copies", () => {
+    const store = memoryStorage();
+    vi.stubGlobal("localStorage", store);
+    const { library } = loadLibrary();
+    library.items.push({ ...library.items[0], name: "第二份" });
+    const original = JSON.stringify(library);
+    store.setItem(DOCS_KEY, original);
+    const repaired = loadLibrary().library;
+    expect(new Set(repaired.items.map((i) => i.id)).size).toBe(2);
+    saveLibrary(repaired);
+    expect(store.getItem(RECOVERY_KEY)).toBe(original);
+    expect(loadLibrary().library.items).toEqual(repaired.items);
   });
 });

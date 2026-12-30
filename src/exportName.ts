@@ -1,3 +1,5 @@
+export const cancelledPrint = "diyjobresume:print-failed";
+
 export class DocumentChanged extends Error {
   constructor() {
     super("简历或模式已变化，请重新导出。");
@@ -38,6 +40,7 @@ export function printResume(name: string) {
     window.print();
   } catch (error) {
     restore();
+    window.dispatchEvent(new Event(cancelledPrint));
     throw error;
   }
 }

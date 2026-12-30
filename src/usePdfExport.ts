@@ -22,7 +22,10 @@ const stages = {
     "部分字体未能按时加载，字形、换行或页数可能变化。请检查网络后重试。",
   ],
   IMAGE: ["检查图片…", "有图片未能加载。请重新上传对应图片或重试。"],
-  LAYOUT: ["检查排版…", "排版检查未完成。请检查自定义样式或下载备份后重试。"],
+  LAYOUT: [
+    "检查排版…",
+    "未能确认页面完整，已暂停导出。请等排版稳定后重试，仍有问题可先下载备份。",
+  ],
   PRINT: [
     "打开打印…",
     "无法打开打印窗口。请检查浏览器是否允许打印，或使用电脑版 Chrome、Edge 重试。",
@@ -118,11 +121,12 @@ export function usePdfExport(options: Options) {
       | Awaited<ReturnType<FreeStudioApi["preparePrint"]>>
       | undefined;
     let printing = false;
+    let source = doc.current;
     try {
       (document.activeElement as HTMLElement)?.blur();
       options.cancelPreview();
       if (free) freeApi.current?.flush();
-      const source = doc.current;
+      source = doc.current;
       const assertCurrent = () => {
         if (latest.current.mode !== mode || doc.current !== source)
           throw new DocumentChanged();
@@ -174,7 +178,14 @@ export function usePdfExport(options: Options) {
       const root = prepared?.root ?? workspace.current;
       if (!root) throw new DocumentChanged();
       const count = root.querySelectorAll(".resume-paper").length;
-      if (!count && (!free || source.freeform?.base === "flow"))
+      const standalone = free && source.freeform?.base !== "flow";
+      const renderedPages = standalone
+        ? root.querySelectorAll(":scope > article").length
+        : count;
+      const expectedPages = standalone
+        ? source.freeform?.pages.length
+        : latest.current.pageCount;
+      if (!renderedPages || renderedPages !== expectedPages)
         throw new Error("paper");
       const issues = count ? checkContent(source, count) : [];
       enter("IMAGE");
@@ -227,7 +238,12 @@ export function usePdfExport(options: Options) {
       printing = true;
       setFailureRecord(undefined);
     } catch (error) {
-      if (error instanceof DocumentChanged || mode !== latest.current.mode) {
+      if (
+        error instanceof DocumentChanged ||
+        mode !== latest.current.mode ||
+        source !== doc.current ||
+        options.activeId !== latest.current.activeId
+      ) {
         options.onNotice(new DocumentChanged().message);
         return;
       }

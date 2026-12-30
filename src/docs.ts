@@ -142,6 +142,30 @@ function settleLegacyTurns(items: DocEntry[]) {
 
 let verifiedRaw: string | null = null;
 let verifiedStorage: Storage | undefined;
+let readBlocked = false;
+
+export class LibraryReadError extends Error {
+  constructor() {
+    super(
+      "未能读取本机简历。已暂停自动保存，避免覆盖原稿。请先下载当前备份，再刷新页面。",
+    );
+  }
+}
+
+// A failed read is never evidence of an empty library, even when a
+// subsequent write would succeed.
+function readStoredDraft(key: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const storage = localStorage;
+      const raw = storage.getItem(key);
+      verifiedStorage = storage;
+      return raw;
+    } catch {
+      if (attempt) throw new LibraryReadError();
+    }
+  }
+}
 
 export class LibraryConflictError extends Error {
   constructor() {
@@ -229,89 +253,126 @@ export function largeLibrary() {
   return (verifiedRaw?.length ?? 0) >= 4 * 1024 * 1024;
 }
 
+function parseLibrary(raw: string) {
+  const data = JSON.parse(raw) as Partial<DocLibrary> | null;
+  if (!Array.isArray(data?.items)) return;
+  const ids = new Set<string>();
+  const items: DocEntry[] = [];
+  let repaired = false;
+  for (const stored of data.items) {
+    const entry = normalizeEntry(stored);
+    if (!entry) {
+      repaired = true;
+      continue;
+    }
+    if (ids.has(entry.id) || stored.id !== entry.id) {
+      entry.id = uid();
+      repaired = true;
+    }
+    ids.add(entry.id);
+    items.push(entry);
+  }
+  if (!items.length) return;
+  const activeId =
+    data.activeId && ids.has(data.activeId) ? data.activeId : items[0].id;
+  return { library: { activeId, items }, repaired };
+}
+
 function write(library: DocLibrary) {
+  if (readBlocked) throw new LibraryReadError();
   if (verifiedStorage !== localStorage) verifiedRaw = null;
   verifiedStorage = localStorage;
   const raw = localStorage.getItem(DOCS_KEY);
   if (raw && raw !== verifiedRaw) {
     let remote: DocLibrary | undefined;
     try {
-      const parsed = JSON.parse(raw) as DocLibrary | null;
-      if (
-        Array.isArray(parsed?.items) &&
-        parsed.items.length &&
-        parsed.items.every(normalizeEntry)
-      ) {
-        remote = parsed;
-      }
+      const parsed = parseLibrary(raw);
+      if (parsed && !parsed.repaired) remote = parsed.library;
     } catch {
       // Preserve the original bytes before replacing an unreadable library.
     }
     if (!remote) {
       // Never replace a damaged library unless its original bytes are safely backed up.
-      const key = localStorage.getItem(RECOVERY_KEY)
-        ? `${RECOVERY_KEY}.${uid()}`
-        : RECOVERY_KEY;
-      localStorage.setItem(key, raw);
-    } else if (verifiedRaw) {
-      library = mergeLibraryChanges(JSON.parse(verifiedRaw), library, remote);
+      const backup = localStorage.getItem(RECOVERY_KEY);
+      if (raw !== backup)
+        localStorage.setItem(
+          backup ? RECOVERY_KEY + "." + uid() : RECOVERY_KEY,
+          raw,
+        );
+    } else {
+      const base = verifiedRaw && parseLibrary(verifiedRaw);
+      if (!base) throw new LibraryConflictError();
+      library = mergeLibraryChanges(base.library, library, remote);
     }
   } else if (!raw && verifiedRaw) {
     throw new LibraryConflictError();
   }
   const next = JSON.stringify(library);
-  if (next !== raw) localStorage.setItem(DOCS_KEY, next);
+  if (next !== raw) {
+    if (localStorage.getItem(DOCS_KEY) !== raw)
+      throw new LibraryConflictError();
+    localStorage.setItem(DOCS_KEY, next);
+  }
   verifiedRaw = next;
   return library;
 }
 
+function temporaryLibrary(error: LibraryReadError) {
+  readBlocked = true;
+  const entry = makeEntry(blankResume("blank", "临时简历"));
+  return {
+    library: { activeId: entry.id, items: [entry] },
+    notice: error.message,
+    readBlocked: true,
+  };
+}
+
 // 读取简历列表；老版本只有单份文档，这里自动装进列表，用户不会丢稿。
-export function loadLibrary(): { library: DocLibrary; notice: string } {
+export function loadLibrary(): {
+  library: DocLibrary;
+  notice: string;
+  readBlocked?: boolean;
+} {
   let damaged = false;
+  readBlocked = false;
+  verifiedRaw = null;
   try {
-    const raw = localStorage.getItem(DOCS_KEY);
-    verifiedStorage = localStorage;
-    verifiedRaw = null;
+    const raw = readStoredDraft(DOCS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<DocLibrary>;
-      const items = Array.isArray(parsed.items)
-        ? parsed.items.map(normalizeEntry).filter((x): x is DocEntry => !!x)
-        : [];
-      if (items.length) {
-        const activeId = items.some((i) => i.id === parsed.activeId)
-          ? String(parsed.activeId)
-          : items[0].id;
-        settleLegacyTurns(items);
-        if (items.length === parsed.items?.length) verifiedRaw = raw;
+      const parsed = parseLibrary(raw);
+      if (parsed) {
+        const { library, repaired } = parsed;
+        settleLegacyTurns(library.items);
+        if (!repaired) verifiedRaw = raw;
         return {
-          library: { activeId, items },
-          notice:
-            items.length === parsed.items?.length
-              ? ""
-              : "部分草稿无法读取，原始列表将在保存前备份保留。",
+          library,
+          notice: repaired
+            ? "简历列表有异常，已恢复可读取的草稿，保存前会备份原始列表。"
+            : "",
         };
       }
       damaged = true;
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof LibraryReadError) return temporaryLibrary(error);
     damaged = true;
-    /* 损坏就尝试从旧键恢复，下面统一处理 */
   }
   let doc: Resume | null = null,
     notice = damaged
       ? "简历列表无法读取，原始数据仍保留；恢复旧稿或下载备份后再继续。"
       : "";
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = readStoredDraft(STORAGE_KEY);
     if (saved) doc = readResume(JSON.parse(saved));
     else {
-      const old = localStorage.getItem(OLD_KEY);
+      const old = readStoredDraft(OLD_KEY);
       if (old) {
         doc = readResume(JSON.parse(old));
         notice = "已迁移旧版文字与图片，原草稿仍保留。旧版自由色块不转入正文。";
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof LibraryReadError) return temporaryLibrary(error);
     notice = "草稿读取失败，原始数据仍保留。请先导出旧稿或导入备份。";
   }
   const first = makeEntry(doc || initialResume());

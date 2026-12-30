@@ -148,6 +148,7 @@ interface Props {
   onChange: (data: FreeDocument, pictures?: Picture[]) => void;
   onMode: (mode: "simple" | "md") => void;
   onNotice?: (message: string) => void;
+  onBackup?: () => void;
   onRequestPrint?: () => void;
   onRebuild?: () => void;
   modeTabs?: ReactNode;
@@ -273,6 +274,7 @@ export default function FreeStudio({
   propertiesAddon,
   workshop = false,
   onNotice,
+  onBackup,
   onRequestPrint,
   toolbarAddon,
   workshopPreview,
@@ -377,6 +379,7 @@ export default function FreeStudio({
   const [sourceSelection, setSourceSelection] =
     useState<SourceSelection | null>(null);
   const flowBase = doc.freeform?.base === "flow" && !!renderPaper;
+  const sharedHistory = flowBase && !!onUndo && !!onRedo;
   const zoomRef = useRef(0.75),
     toolRef = useRef<"select" | "hand" | "draw">("select");
   const [pageIndex, setPageIndex] = useState(activePage.current),
@@ -521,15 +524,17 @@ export default function FreeStudio({
     }
     return model.current;
   };
-  const commit = () => {
-    clearTimeout(timer.current);
-    if (loading.current || loadFailed.current || !alive.current) return;
-    const data = snapshot(),
-      serialized = JSON.stringify(data);
+  const record = (data: FreeDocument) => {
+    const serialized = JSON.stringify(data);
     if (
-      serialized !== history.current[cursor.current] ||
-      pendingPictures.current !== docRef.current.pictures
-    ) {
+      serialized === history.current[cursor.current] &&
+      pendingPictures.current === docRef.current.pictures
+    )
+      return;
+    if (sharedHistory) {
+      // The parent already owns undo and redo. Keep only the comparison point.
+      history.current = [serialized];
+    } else {
       history.current = history.current.slice(0, cursor.current + 1);
       history.current.push(serialized);
       while (
@@ -538,10 +543,21 @@ export default function FreeStudio({
           history.current.reduce((n, s) => n + s.length, 0) > 30000000)
       )
         history.current.shift();
-      cursor.current = history.current.length - 1;
-      publish(data);
     }
+    cursor.current = history.current.length - 1;
+    publish(data);
+  };
+  const commit = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    if (loading.current || loadFailed.current || !alive.current) return;
+    record(snapshot());
     reflect();
+  };
+  // All edits except in-progress text are committed synchronously. Serializing
+  // a restored canvas here would turn hydration into a new edit and erase redo.
+  const flush = () => {
+    if (timer.current !== undefined) commitRef.current();
   };
   commitRef.current = commit;
   const loadFailed = useRef(false);
@@ -619,14 +635,14 @@ export default function FreeStudio({
       index >= model.current.pages.length
     )
       return;
-    commit();
+    flush();
     if (scroll.current) scroll.current.scrollTop = 0;
     void loadPage(index);
   };
   const travel = async (direction: number) => {
     if (loading.current) return;
     if (flowBase && onUndo && onRedo) {
-      if (!workshop) commit();
+      flush();
       direction < 0 ? onUndo() : onRedo();
       return;
     }
@@ -643,7 +659,7 @@ export default function FreeStudio({
   };
   const withScene = (action: (c: Canvas) => void) => {
     const c = scene.current;
-    if (!c || loading.current) return;
+    if (!c || loading.current || loadFailed.current) return;
     action(c);
     layerCache.invalidate();
     c.getObjects().forEach((o) => o.setCoords());
@@ -1137,8 +1153,8 @@ export default function FreeStudio({
     next.keepBlank = true;
     const destination = flowBase ? model.current.pages.length : pageIndex + 1;
     model.current.pages.splice(destination, 0, next);
+    record(model.current);
     await loadPage(destination);
-    commit();
   };
   const moveToPage = (index: number) => {
     if (index === pageIndex || index < 0) return;
@@ -1155,7 +1171,7 @@ export default function FreeStudio({
     (await import("./freeScene")).sceneSvg(p);
   // Export spans font and SVG loads. Never mix an old drawing with new text.
   const beginExport = () => {
-    commit();
+    flush();
     const sourceDoc = { ...docRef.current, freeform: model.current };
     const revision = emitted.current;
     const assertCurrent = () => {
@@ -1367,7 +1383,7 @@ export default function FreeStudio({
   };
   const api = {
     print,
-    flush: commit,
+    flush,
     undo: () => {
       void travel(-1);
     },
@@ -1635,7 +1651,7 @@ export default function FreeStudio({
     });
     void loadPage(activePage.current);
     return () => {
-      commitRef.current();
+      flush();
       alive.current = false;
       loadAbort.current?.abort();
       clipboard.current.forEach((object) => object.dispose());
@@ -1665,6 +1681,7 @@ export default function FreeStudio({
         doc.pictures,
         sourcePageCount,
       );
+    if (sharedHistory) history.current = [JSON.stringify(model.current)];
     void loadPage(Math.min(activePage.current, model.current.pages.length - 1));
   }, [doc.freeform, doc.pictures]);
   const activeWorkshopRow = workshopPreview?.activeRow;
@@ -1825,7 +1842,7 @@ export default function FreeStudio({
       const command = e.ctrlKey || e.metaKey;
       if (
         command &&
-        ["z", "y", "d", "g", "c", "v", "a", "s"].includes(e.key.toLowerCase())
+        ["z", "y", "d", "g", "c", "v", "a"].includes(e.key.toLowerCase())
       )
         e.preventDefault();
       if (command && e.key.toLowerCase() === "z") {
@@ -1865,10 +1882,6 @@ export default function FreeStudio({
         reflect();
         return;
       }
-      if (command && e.key.toLowerCase() === "s") {
-        commit();
-        return;
-      }
       if (e.key === "Delete" || e.key === "Backspace") {
         if (!scene.current?.getActiveObject()) return;
         e.preventDefault();
@@ -1898,11 +1911,9 @@ export default function FreeStudio({
       }
     };
     window.addEventListener("keydown", key);
-    const hide = () => commitRef.current();
-    window.addEventListener("pagehide", hide);
+
     return () => {
       window.removeEventListener("keydown", key);
-      window.removeEventListener("pagehide", hide);
     };
   });
 
@@ -2334,7 +2345,7 @@ export default function FreeStudio({
                                   disabled={busy}
                                   onClick={async () => {
                                     if (index !== activePage.current) {
-                                      commit();
+                                      flush();
                                       await loadPage(index);
                                     }
                                     if (
@@ -2530,7 +2541,7 @@ export default function FreeStudio({
                 className="free-restore"
                 title="恢复本次进入自由模式时的排版，保留文字内容，可撤销"
                 onClick={() => {
-                  commit();
+                  flush();
                   onRestore();
                 }}
               >
@@ -3576,11 +3587,16 @@ export default function FreeStudio({
                         aria-label="可编辑备份"
                         aria-describedby="free-export-hint-3"
                         onClick={() => {
-                          commit();
+                          if (onBackup) return onBackup();
+                          flush();
                           download(
                             exportFilename(doc.name, "json"),
                             JSON.stringify(
-                              { ...doc, freeform: snapshot() },
+                              {
+                                ...doc,
+                                pictures: pendingPictures.current,
+                                freeform: model.current,
+                              },
                               null,
                               2,
                             ),
@@ -3600,12 +3616,12 @@ export default function FreeStudio({
                         aria-label="导出文字"
                         aria-describedby="free-export-hint-4"
                         onClick={() => {
-                          commit();
+                          flush();
                           download(
                             exportFilename(doc.name, "txt"),
                             (flowBase
                               ? doc.lines.map((l) => l.text).join("\n") + "\n"
-                              : "") + freeText(snapshot()),
+                              : "") + freeText(model.current),
                             "text/plain",
                           );
                         }}
@@ -3707,10 +3723,10 @@ export default function FreeStudio({
                                 : [{ ...picture, page: picture.page - 1 }],
                           );
                     }
+                    record(model.current);
                     await loadPage(
                       Math.min(pageIndex, model.current.pages.length - 1),
                     );
-                    commit();
                   }
                 }}
               >
