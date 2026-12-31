@@ -1,5 +1,5 @@
 import { afterPaint } from "./interaction";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { Resume } from "./flow";
 import type { FreeStudioApi } from "./FreeStudio";
@@ -55,7 +55,20 @@ interface Options {
 }
 type Review = { issues: ExportIssue[]; diagnostic?: string; failure?: string };
 
-function diagnostics(stage: Stage, mode: Mode, pages: number, failed: boolean) {
+class ExportTimeout extends Error {
+  constructor(readonly ms: number) {
+    super("Export step timed out");
+  }
+}
+const resourceTimeout = 15_000;
+
+function diagnostics(
+  stage: Stage,
+  mode: Mode,
+  pages: number,
+  failed: boolean,
+  error?: unknown,
+) {
   const ua = navigator.userAgent;
   const browser =
     ua.match(/Edg\/\d+/)?.[0] ??
@@ -65,25 +78,51 @@ function diagnostics(stage: Stage, mode: Mode, pages: number, failed: boolean) {
     ua.match(/Windows|Android|iPhone|iPad|Macintosh|Linux/)?.[0] ?? "未知";
   return [
     "DiyJobResume · PDF-" + stage,
+    ...(error instanceof ExportTimeout
+      ? ["等待超时 · " + error.ms / 1000 + " 秒"]
+      : []),
     modes[mode] + " · " + pages + " 页",
     browser + " · " + system,
     failed ? "本机保存失败" : "未检测到保存错误",
   ].join("\n");
 }
-function limited<T>(task: Promise<T>, ms: number) {
+function limited<T>(task: Promise<T>, ms: number, signal: AbortSignal) {
   let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void;
   return Promise.race([
     task,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("timeout")), ms);
+      abort = () => reject(new DocumentChanged());
+      timer = setTimeout(() => reject(new ExportTimeout(ms)), ms);
+      if (signal.aborted) abort();
+      else signal.addEventListener("abort", abort, { once: true });
     }),
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  });
 }
 export function usePdfExport(options: Options) {
   const tip = usePdfDestinationTip();
   const latest = useRef(options);
   latest.current = options;
-  const locked = useRef(false);
+  const running = useRef<{
+    source: Resume;
+    mode: Mode;
+    id: string;
+    controller: AbortController;
+  } | null>(null);
+  const currentDoc = options.doc.current;
+  useEffect(() => {
+    const job = running.current;
+    if (
+      job &&
+      (currentDoc !== job.source ||
+        options.mode !== job.mode ||
+        options.activeId !== job.id)
+    )
+      job.controller.abort();
+  }, [currentDoc, options.mode, options.activeId]);
   const [progress, setProgress] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [failureRecord, setFailureRecord] = useState<{
@@ -96,11 +135,12 @@ export function usePdfExport(options: Options) {
     setFailureRecord({ id: options.activeId, review });
   const close = () => setReview(null);
   async function request(accepted?: ExportIssue[]) {
-    if (locked.current || options.mode === "maker") return;
-    locked.current = true;
+    if (running.current || options.mode === "maker") return;
     const { mode, doc, freeApi, workspace } = options;
     const free = mode === "free";
     const controller = new AbortController();
+    const wait = <T>(task: Promise<T>, ms = resourceTimeout) =>
+      limited(task, ms, controller.signal);
     let stage: Stage = free ? "CANVAS" : "LAYOUT";
     let slow = false;
     const progressTimer = setTimeout(() => {
@@ -124,52 +164,64 @@ export function usePdfExport(options: Options) {
       options.cancelPreview();
       if (free) freeApi.current?.flush();
       source = doc.current;
+      running.current = { source, mode, id: options.activeId, controller };
       const assertCurrent = () => {
-        if (latest.current.mode !== mode || doc.current !== source)
+        if (
+          controller.signal.aborted ||
+          latest.current.mode !== mode ||
+          doc.current !== source
+        )
           throw new DocumentChanged();
         prepared?.assertCurrent();
       };
-      await afterPaint();
-      assertCurrent();
+      const waitForLayout = async () => {
+        enter("LAYOUT");
+        await wait(afterPaint(), 3500);
+        assertCurrent();
+      };
+      await waitForLayout();
       if (free && !freeApi.current?.ready()) {
-        const end = performance.now() + 8000;
+        enter("CANVAS");
+        const end = performance.now() + resourceTimeout;
         while (!freeApi.current?.ready()) {
-          if (performance.now() > end) throw new Error("canvas");
+          if (performance.now() > end) throw new ExportTimeout(resourceTimeout);
           await new Promise((resolve) => setTimeout(resolve, 100));
           assertCurrent();
         }
       }
       enter("FONT");
-      let fontIssue = false;
       const acceptedFont = accepted?.some(
         (issue) => issue.message === stages.FONT[1],
       );
-      try {
-        if (!acceptedFont)
-          await limited(
+      // Share outstanding preview requests and give both resources one window
+      // to finish. A slow font must not hide a failed decoration.
+      const fonts = acceptedFont
+        ? Promise.resolve()
+        : wait(
             verifyPrintFonts(
               source.settings.font,
               source.templateStyle?.slots,
               () => source.lines.map((line) => line.text).join(""),
             ),
-            5000,
           );
-      } catch {
-        fontIssue = true;
-      }
+      const [fontIssue] = await Promise.all([
+        fonts
+          .catch((error: unknown) => ({ error }))
+          .finally(() => {
+            if (!controller.signal.aborted) enter("LAYER");
+          }),
+        wait(latest.current.prepareArtwork()).catch((error: unknown) => {
+          enter("LAYER");
+          throw error;
+        }),
+      ]);
       assertCurrent();
-      enter("LAYER");
-      await limited(latest.current.prepareArtwork(), 10000);
-      await afterPaint();
-      assertCurrent();
+      await waitForLayout();
       if (free) {
         if (!freeApi.current?.ready()) throw new DocumentChanged();
-        prepared = await limited(
-          freeApi.current.preparePrint(controller.signal),
-          15000,
-        );
-        await afterPaint();
-        assertCurrent();
+        enter("LAYER");
+        prepared = await wait(freeApi.current.preparePrint(controller.signal));
+        await waitForLayout();
       }
       enter("LAYOUT");
       const root = prepared?.root ?? workspace.current;
@@ -186,14 +238,15 @@ export function usePdfExport(options: Options) {
         throw new Error("paper");
       const issues = count ? checkContent(source, count) : [];
       enter("IMAGE");
+      let imageError: unknown;
       const waiting = [
         ...root.querySelectorAll<HTMLImageElement>(".resume-paper img"),
       ].filter((img) => !img.complete);
       if (waiting.length) {
         try {
-          await limited(Promise.all(waiting.map((img) => img.decode())), 4000);
-        } catch {
-          /* checkRendered identifies the affected pages below. */
+          await wait(Promise.all(waiting.map((img) => img.decode())), 4000);
+        } catch (error) {
+          imageError = error;
         }
       }
       assertCurrent();
@@ -224,6 +277,7 @@ export function usePdfExport(options: Options) {
               mode,
               latest.current.pageCount,
               options.saveFailed.current,
+              fontIssue ? fontIssue.error : imageError,
             ),
         };
         if (problem) record(report);
@@ -252,6 +306,7 @@ export function usePdfExport(options: Options) {
           mode,
           latest.current.pageCount,
           options.saveFailed.current,
+          error,
         ),
       };
       record(report);
@@ -260,7 +315,7 @@ export function usePdfExport(options: Options) {
       clearTimeout(progressTimer);
       controller.abort();
       if (!printing) prepared?.clear();
-      locked.current = false;
+      running.current = null;
       setProgress("");
     }
   }

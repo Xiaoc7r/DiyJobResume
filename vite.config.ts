@@ -10,7 +10,7 @@ export default defineConfig({
       name: "fontsource-woff2",
       enforce: "pre",
       transform(css, id) {
-        if (!id.endsWith(".css")) return;
+        if (!id.split("?")[0].endsWith(".css")) return;
         if (id.includes("/node_modules/cn-fontsource-")) {
           return css
             .replace(/local\([^)]*\),\s*/g, "")

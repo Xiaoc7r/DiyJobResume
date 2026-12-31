@@ -1,156 +1,97 @@
 import { useEffect, useState } from "react";
 import type { TemplateStyle } from "./templateStyle";
 
-// Keep the existing IDs for drafts saved when these slots used system fonts.
-export const resumeFonts = {
-  sans: { label: "思源黑体", stack: '"Noto Sans SC", sans-serif' },
-  serif: { label: "思源宋体", stack: '"Noto Serif SC", serif' },
-  founderKai: {
-    label: "霞鹜文楷 GB",
-    stack: '"LXGW WenKai GB Screen", "Noto Serif SC", serif',
-  },
-  wenkaiSC: {
-    label: "霞鹜文楷",
-    stack: '"LXGW WenKai", "Noto Serif SC", serif',
-  },
-  fangsong: {
-    label: "朱雀仿宋",
-    stack: '"Zhuque Fangsong", "Noto Serif SC", serif',
-  },
-  pingfang: {
-    label: "寒蝉端黑体",
-    stack: '"Chill Text Sans", "Noto Sans SC", sans-serif',
-  },
-  nunito: {
-    label: "Nunito",
-    stack: '"Nunito", "975Maru SC", "Noto Sans SC", sans-serif',
-  },
-  inter: {
-    label: "Inter",
-    stack: '"Inter", "Noto Sans SC", sans-serif',
-  },
-  sourceSerif: {
-    label: "Source Serif 4",
-    stack: '"Source Serif 4", "Noto Serif SC", serif',
-  },
-  yahei: {
-    label: "寒蝉高黑体",
-    stack: '"Chill G Sans", "Noto Sans SC", sans-serif',
-  },
-  dingtalk: {
-    label: "抖音美好体",
-    stack: '"Douyin Sans", "Noto Sans SC", sans-serif',
-  },
-  puhuiti: {
-    label: "霞鹜漫黑",
-    stack: '"LXGW Marker Gothic", "Noto Sans SC", sans-serif',
-  },
-  shuyuan: {
-    label: "975 圆体",
-    stack: '"975Maru SC", "Noto Sans SC", sans-serif',
-  },
-  // Preserve the font choices in drafts and templates saved before this menu.
-  wenkai: {
-    label: "霞鹜文楷 TC",
-    stack: '"LXGW WenKai TC", "Noto Serif SC", serif',
-  },
-  mashan: {
-    label: "马善政楷书",
-    stack: '"Ma Shan Zheng", "Noto Serif SC", serif',
-  },
-  xiaowei: {
-    label: "站酷小薇宋",
-    stack: '"ZCOOL XiaoWei", "Noto Serif SC", serif',
-  },
-  qingke: {
-    label: "站酷庆科黄油体",
-    stack: '"ZCOOL QingKe HuangYou", "Noto Sans SC", sans-serif',
-  },
-  sourceSans: {
-    label: "Source Sans 3",
-    stack: '"Source Sans 3", "Noto Sans SC", sans-serif',
-  },
-  plexMono: {
-    label: "IBM Plex Mono",
-    stack: '"IBM Plex Mono", "Noto Sans SC", monospace',
-  },
+import { resumeFonts, type ResumeFont } from "./fontCatalog";
+import founderKai from "cn-fontsource-lxgw-wen-kai-gb-screen/font.css?url";
+import fangsong from "@free-fonts/zhuque-fangsong/zhuque-fangsong.css?url";
+import chillDuan from "./fonts/chill-duan.css?url";
+import chillG from "./fonts/chill-g.css?url";
+import douyin from "./fonts/douyin.css?url";
+import markerGothic from "@fontsource/lxgw-marker-gothic/400.css?url";
+import maru from "cn-fontsource-975-maru-sc-regular/font.css?url";
+import wenkaiRegular from "lxgw-wenkai-webfont/lxgwwenkai-regular.css?url";
+import wenkaiBold from "lxgw-wenkai-webfont/lxgwwenkai-bold.css?url";
+import wenkaiTC from "@fontsource/lxgw-wenkai-tc/400.css?url";
+import wenkaiTCBold from "@fontsource/lxgw-wenkai-tc/700.css?url";
+import mashan from "@fontsource/ma-shan-zheng/400.css?url";
+import xiaowei from "@fontsource/zcool-xiaowei/400.css?url";
+import qingke from "@fontsource/zcool-qingke-huangyou/400.css?url";
+import interRegular from "@fontsource/inter/400.css?url";
+import interBold from "@fontsource/inter/700.css?url";
+import sourceSansRegular from "@fontsource/source-sans-3/400.css?url";
+import sourceSansBold from "@fontsource/source-sans-3/700.css?url";
+import sourceSerifRegular from "@fontsource/source-serif-4/400.css?url";
+import sourceSerifBold from "@fontsource/source-serif-4/700.css?url";
+import plexRegular from "@fontsource/ibm-plex-mono/400.css?url";
+import plexBold from "@fontsource/ibm-plex-mono/700.css?url";
+
+export {
+  resumeFonts,
+  resumeFontIds,
+  isResumeFont,
+  type ResumeFont,
+} from "./fontCatalog";
+
+// Fetch only selected families. Retrying a failed dynamic CSS import can
+// resolve without ever requesting the missing stylesheet again.
+const sheets: Partial<Record<ResumeFont, string[]>> = {
+  founderKai: [founderKai],
+  fangsong: [fangsong],
+  pingfang: [chillDuan],
+  yahei: [chillG],
+  dingtalk: [douyin],
+  puhuiti: [markerGothic],
+  shuyuan: [maru],
+  nunito: [maru],
+  wenkaiSC: [wenkaiRegular, wenkaiBold],
+  wenkai: [wenkaiTC, wenkaiTCBold],
+  mashan: [mashan],
+  xiaowei: [xiaowei],
+  qingke: [qingke],
+  inter: [interRegular, interBold],
+  sourceSans: [sourceSansRegular, sourceSansBold],
+  sourceSerif: [sourceSerifRegular, sourceSerifBold],
+  plexMono: [plexRegular, plexBold],
 };
-export type ResumeFont = keyof typeof resumeFonts;
-export const resumeFontIds: readonly ResumeFont[] = [
-  "sans",
-  "serif",
-  "founderKai",
-  "wenkaiSC",
-  "fangsong",
-  "pingfang",
-  "nunito",
-  "inter",
-  "sourceSerif",
-  "yahei",
-  "dingtalk",
-  "puhuiti",
-  "shuyuan",
-];
-export function isResumeFont(value: unknown): value is ResumeFont {
-  return typeof value === "string" && Object.hasOwn(resumeFonts, value);
+const stylesheets = new Map<string, Promise<void>>();
+function loadSheet(url: string) {
+  const cached = stylesheets.get(url);
+  if (cached) return cached;
+  const pending = new Promise<void>((resolve, reject) => {
+    const deadline = performance.now() + 15_000;
+    const attempt = (retry: boolean) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = url;
+      const fail = () => {
+        clearTimeout(timer);
+        link.onerror = link.onload = null;
+        link.remove();
+        if (retry && navigator.onLine && performance.now() < deadline) {
+          attempt(false);
+          return;
+        }
+        stylesheets.delete(url);
+        reject(new Error("Font stylesheet unavailable"));
+      };
+      const timer = setTimeout(fail, deadline - performance.now());
+      link.onload = () => {
+        if (!link.sheet?.cssRules.length) return fail();
+        clearTimeout(timer);
+        link.onerror = link.onload = null;
+        resolve();
+      };
+      link.onerror = fail;
+      document.head.appendChild(link);
+    };
+    attempt(true);
+  });
+  stylesheets.set(url, pending);
+  return pending;
 }
 
-// Unicode ranges let the browser fetch only the applicable subsets.
-const loaders: Partial<Record<ResumeFont, () => Promise<unknown>>> = {
-  founderKai: () => import("cn-fontsource-lxgw-wen-kai-gb-screen/font.css"),
-  fangsong: () => import("@free-fonts/zhuque-fangsong/zhuque-fangsong.css"),
-  pingfang: () => import("./fonts/chill-duan.css"),
-  yahei: () => import("./fonts/chill-g.css"),
-  dingtalk: () => import("./fonts/douyin.css"),
-  puhuiti: () => import("@fontsource/lxgw-marker-gothic/400.css"),
-  shuyuan: () => import("cn-fontsource-975-maru-sc-regular/font.css"),
-  nunito: () => loadResumeFont("shuyuan"),
-  wenkaiSC: () =>
-    Promise.all([
-      import("lxgw-wenkai-webfont/lxgwwenkai-regular.css"),
-      import("lxgw-wenkai-webfont/lxgwwenkai-bold.css"),
-    ]),
-  wenkai: () =>
-    Promise.all([
-      import("@fontsource/lxgw-wenkai-tc/400.css"),
-      import("@fontsource/lxgw-wenkai-tc/700.css"),
-    ]),
-  mashan: () => import("@fontsource/ma-shan-zheng/400.css"),
-  xiaowei: () => import("@fontsource/zcool-xiaowei/400.css"),
-  qingke: () => import("@fontsource/zcool-qingke-huangyou/400.css"),
-  inter: () =>
-    Promise.all([
-      import("@fontsource/inter/400.css"),
-      import("@fontsource/inter/700.css"),
-    ]),
-  sourceSans: () =>
-    Promise.all([
-      import("@fontsource/source-sans-3/400.css"),
-      import("@fontsource/source-sans-3/700.css"),
-    ]),
-  sourceSerif: () =>
-    Promise.all([
-      import("@fontsource/source-serif-4/400.css"),
-      import("@fontsource/source-serif-4/700.css"),
-    ]),
-  plexMono: () =>
-    Promise.all([
-      import("@fontsource/ibm-plex-mono/400.css"),
-      import("@fontsource/ibm-plex-mono/700.css"),
-    ]),
-};
-const stylesheets = new Map<ResumeFont, Promise<unknown>>();
 export function loadResumeFont(font: ResumeFont) {
-  const load = loaders[font];
-  if (!load) return Promise.resolve();
-  const cached = stylesheets.get(font);
-  if (cached) return cached;
-  const pending = load().catch((error) => {
-    stylesheets.delete(font);
-    throw error;
-  });
-  stylesheets.set(font, pending);
-  return pending;
+  return Promise.all((sheets[font] ?? []).map(loadSheet));
 }
 
 type FontSlots = TemplateStyle["slots"];
