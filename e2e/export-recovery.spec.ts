@@ -140,7 +140,8 @@ test("slow free print times out, does not duplicate or print stale edits", async
     "检查字体",
   );
   await page.keyboard.press("Control+p");
-  await expect(dialog(page)).toContainText("PDF-FONT");
+  await expect(dialog(page)).toContainText("PDF-FONT", { timeout: 20_000 });
+  await expect(dialog(page)).toContainText("等待超时");
   await button(page, "返回修改").click();
   await print(page);
   await expect(page.locator(".app-header button.primary")).toContainText(
@@ -272,4 +273,142 @@ test("the print dialog can be retried and PDF help remains available", async ({
   await page.keyboard.press("Escape");
   await button(page, "文件").click();
   await expect(button(page, "上次导出问题")).toHaveCount(0);
+});
+
+test("a cold export waits for slow font subsets and artwork without a second click", async ({
+  page,
+}) => {
+  const hold = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+  await page.route("**/*.woff2*", async (route) => {
+    await hold(6500);
+    await route.continue();
+  });
+  await page.route("**/assets/freeScene-*.js", async (route) => {
+    await hold(12000);
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await print(page);
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1", {
+    timeout: 20_000,
+  });
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-images", "3");
+  expect(await page.evaluate(() => document.fonts.status)).toBe("loaded");
+});
+
+test("an in-flight preview failure retries once for the pending print", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  let requests = 0;
+  await page.route("**/assets/freeScene-*.js", async (route) => {
+    if (++requests === 1) {
+      await hold;
+      await route.abort();
+    } else await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await print(page);
+  try {
+    await expect(page.locator(".app-header button.primary")).toContainText(
+      "加载图层",
+    );
+  } finally {
+    release();
+  }
+  await expect(page.locator("body")).toHaveAttribute("data-images", "3");
+  expect(requests).toBe(2);
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+});
+
+test("a saved optional font cannot silently print a fallback after stylesheet failure", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const key = "diyjobresume.docs.v1";
+    const data = JSON.parse(localStorage.getItem(key)!);
+    data.items[0].doc.settings.font = "pingfang";
+    localStorage.setItem(key, JSON.stringify(data));
+  });
+  let blocked = true;
+  await page.route("**/assets/chill-duan-*.css*", (route) =>
+    blocked ? route.abort() : route.continue(),
+  );
+  await page.reload();
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-FONT");
+  await expect(page.locator("body")).not.toHaveAttribute("data-prints", "1");
+  blocked = false;
+  await page.evaluate(() => {
+    const print = window.print;
+    window.print = () => {
+      document.body.dataset.chill = String(
+        [...document.fonts].some(
+          (f) => f.family.includes("Chill Text Sans") && f.status === "loaded",
+        ),
+      );
+      print();
+    };
+  });
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+  await expect(page.locator("body")).toHaveAttribute("data-chill", "true");
+  await expect(page.locator('link[href*="chill-duan-"]')).toHaveCount(1);
+});
+
+test("a suspended layout frame cannot permanently lock PDF export", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".free-layer-foreground svg image")).toHaveCount(3);
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    document
+      .querySelector<HTMLButtonElement>(".app-header button.primary")!
+      .click();
+    window.requestAnimationFrame = frame;
+  });
+  await expect(dialog(page)).toContainText("PDF-LAYOUT", { timeout: 8000 });
+  await expect(dialog(page)).toContainText("等待超时");
+  await expect(page.locator("body")).not.toHaveAttribute("data-prints", "1");
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+});
+
+test("printing waits for the recovered SVG to be committed even if frames run first", async ({
+  page,
+}) => {
+  let blocked = true;
+  await page.route("**/assets/freeScene-*.js", (r) =>
+    blocked ? r.abort() : r.continue(),
+  );
+  await page.goto("/");
+  await expect(page.locator(".art-error")).toBeVisible();
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-LAYER");
+  blocked = false;
+  // Run frame callbacks ahead of React's next scheduled render. Count
+  // images inside window.print, not once the next screen update arrives.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame;
+    const print = window.print;
+    window.print = () => {
+      window.requestAnimationFrame = frame;
+      print();
+    };
+    window.requestAnimationFrame = (callback) => {
+      queueMicrotask(() => callback(performance.now()));
+      return 0;
+    };
+    document
+      .querySelector<HTMLButtonElement>(".export-review .primary")!
+      .click();
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+  await expect(page.locator("body")).toHaveAttribute("data-images", "3");
 });

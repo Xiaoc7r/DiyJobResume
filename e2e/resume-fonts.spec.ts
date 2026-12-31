@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { resumeFonts, type ResumeFont } from "../src/resumeFonts";
+import { resumeFonts, type ResumeFont } from "../src/fontCatalog";
 
 async function chooseFont(page: Page, picker: Locator, font: ResumeFont) {
   await picker.click();
@@ -45,6 +45,9 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   expect(optionalFontRequests).toEqual([]);
 
   await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
+  await expect(
+    page.locator(".paper-workspace .resume-paper.template-blank").first(),
+  ).toBeVisible();
   await page.locator("[data-simple]").first().fill("楷体简历");
   await chooseFont(page, picker, "wenkaiSC");
   const loaded = () =>
@@ -83,6 +86,7 @@ test("optional fonts load on demand and survive reload and SVG export", async ({
   await page.getByRole("button", { name: /本页 SVG/ }).click();
   const download = await downloadEvent;
   const svg = await readFile((await download.path())!, "utf8");
+  expect(svg).toContain("楷体简历");
   expect(svg).toContain("Chill Text Sans");
   expect(svg).toMatch(/data:[^,;]+;base64,/);
 });
@@ -96,6 +100,9 @@ test("all thirteen font choices render the advertised web face without installed
   await cdp.send("CSS.setLocalFontsEnabled", { enabled: false });
   await page.goto("/");
   await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
+  await expect(
+    page.locator(".paper-workspace .resume-paper.template-blank").first(),
+  ).toBeVisible();
   const editor = page.locator("[data-simple]").first();
   const picker = page.getByRole("combobox", { name: "简历字体", exact: true });
   const { root } = await cdp.send("DOM.getDocument");
