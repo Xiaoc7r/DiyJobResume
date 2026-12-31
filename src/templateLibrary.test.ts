@@ -15,6 +15,7 @@ import {
   loadUserTemplates,
   saveUserTemplate,
   removeUserTemplate,
+  draftKey,
   TEMPLATES_KEY,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
@@ -54,6 +55,18 @@ function example(): UserTemplate {
 
 beforeEach(() => localStorage.clear());
 describe("personal templates", () => {
+  it("does not discard a newer draft after the user confirmed deletion", () => {
+    const template = saveUserTemplate(example(), null)[0];
+    const key = draftKey(template.id);
+    localStorage.setItem(key, "另一窗口的新草稿");
+    expect(() =>
+      removeUserTemplate(template.id, template.updatedAt, "原草稿"),
+    ).toThrow(/其他页面/);
+    expect(loadUserTemplates()).toHaveLength(1);
+    expect(localStorage.getItem(key)).toBe("另一窗口的新草稿");
+    removeUserTemplate(template.id, template.updatedAt, "另一窗口的新草稿");
+    expect(localStorage.getItem(key)).toBeNull();
+  });
   it("rejects stale saves, deletes and resurrection after deletion", () => {
     const first = saveUserTemplate(example(), null)[0];
     const second = saveUserTemplate(

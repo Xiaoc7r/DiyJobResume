@@ -201,13 +201,19 @@ test("resetting a workshop draft needs confirmation and cancel keeps the edits",
   await button(page, "新建模板").click();
   await name.fill("确认新建");
   await name.press("Control+s");
-  expect(
-    await page.evaluate(
+  // Read immediately behind the shortcut's queued write, without waiting for autosave.
+  const savedName = await page.evaluate(() =>
+    navigator.locks.request(
+      "diyjobresume.templates.v1",
       () =>
         JSON.parse(localStorage.getItem("diyjobresume.template-draft.v1")!)
           .name,
     ),
-  ).toBe("确认新建");
+  );
+  expect(savedName).toBe("确认新建");
+  await page.reload();
+  await tab(page, "模板制造");
+  await expect(name).toHaveValue("确认新建");
 });
 
 test("opening a damaged template draft never replaces the saved bytes", async ({
@@ -258,4 +264,27 @@ test("a missing page stops export before the browser gets a partial document", a
     .evaluate((el) => el.classList.replace("incomplete-sheet", "resume-paper"));
   await button(page, "重新导出").click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+});
+
+test("an interrupted print without afterprint releases staged pages and title on return to editing", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("diyjobresume.pdfDestination.seen", "1");
+    window.print = () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      document.body.dataset.printed = "yes";
+    };
+  });
+  await page.goto("/");
+  const original = await page.title();
+  await tab(page, "自由模式");
+  await page.locator(".free-canvas-host").waitFor();
+  await page.locator(".app-header button.primary").click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await expect(page.locator(".free-print article").first()).toBeAttached();
+  await title(page).click();
+  await expect(page).toHaveTitle(original);
+  await expect(page.locator(".free-print article")).toHaveCount(0);
+  await expect(button(page, "本页 PNG")).toBeEnabled();
 });

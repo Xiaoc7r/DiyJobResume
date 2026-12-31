@@ -1,6 +1,10 @@
 // A mobile browser can discard a hidden tab without firing pagehide.
 // Flush while the document is still live, then guard navigation on failure.
-export function watchDraft(flush: () => void, unsaved: () => boolean) {
+export function watchDraft(
+  flush: () => void,
+  unsaved: () => boolean,
+  manual = flush,
+) {
   const hidden = () => {
     if (document.hidden) flush();
   };
@@ -19,7 +23,7 @@ export function watchDraft(flush: () => void, unsaved: () => boolean) {
     )
       return;
     event.preventDefault();
-    if (!event.repeat) flush();
+    if (!event.repeat) manual();
   };
   document.addEventListener("visibilitychange", hidden);
   window.addEventListener("pagehide", flush);

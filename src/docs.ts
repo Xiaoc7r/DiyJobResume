@@ -68,7 +68,7 @@ function normalizeEntry(raw: unknown): DocEntry | null {
     const doc = readResume(item.doc);
     return {
       id: String(item.id || uid()),
-      name: String(item.name || doc.name || "未命名简历").slice(0, 60),
+      name: String(item.name || doc.name || "未命名简历").slice(0, 100),
       updatedAt: Number(item.updatedAt) || now(),
       doc,
     };
@@ -169,7 +169,7 @@ function readStoredDraft(key: string) {
 
 export class LibraryConflictError extends Error {
   constructor() {
-    super("另一标签页已修改这份简历。当前内容仍在，请下载备份后刷新。");
+    super("另一标签页已修改这份简历。请另存副本保留两份修改，或下载备份。");
     this.name = "LibraryConflictError";
   }
 }
@@ -222,6 +222,7 @@ export function mergeLibraryChanges(
   base: DocLibrary,
   local: DocLibrary,
   remote: DocLibrary,
+  editingId = local.activeId,
 ): DocLibrary {
   const before = new Map(base.items.map((item) => [item.id, item]));
   const ours = new Map(local.items.map((item) => [item.id, item]));
@@ -236,7 +237,7 @@ export function mergeLibraryChanges(
     if (
       left !== right &&
       right !== original &&
-      (left !== original || id === local.activeId)
+      (left !== original || id === editingId)
     )
       throw new LibraryConflictError();
     const next = left !== original ? a : b;
@@ -278,7 +279,7 @@ function parseLibrary(raw: string) {
   return { library: { activeId, items }, repaired };
 }
 
-function write(library: DocLibrary) {
+export function saveLibrary(library: DocLibrary, editingId = library.activeId) {
   if (readBlocked) throw new LibraryReadError();
   if (verifiedStorage !== localStorage) verifiedRaw = null;
   verifiedStorage = localStorage;
@@ -302,16 +303,22 @@ function write(library: DocLibrary) {
     } else {
       const base = verifiedRaw && parseLibrary(verifiedRaw);
       if (!base) throw new LibraryConflictError();
-      library = mergeLibraryChanges(base.library, library, remote);
+      library = mergeLibraryChanges(base.library, library, remote, editingId);
     }
   } else if (!raw && verifiedRaw) {
     throw new LibraryConflictError();
   }
+  return commitLibrary(library, raw);
+}
+
+function commitLibrary(library: DocLibrary, raw: string | null) {
   const next = JSON.stringify(library);
   if (next !== raw) {
     if (localStorage.getItem(DOCS_KEY) !== raw)
       throw new LibraryConflictError();
     localStorage.setItem(DOCS_KEY, next);
+    if (localStorage.getItem(DOCS_KEY) !== next)
+      throw new LibraryConflictError();
   }
   verifiedRaw = next;
   return library;
@@ -332,6 +339,7 @@ export function loadLibrary(): {
   library: DocLibrary;
   notice: string;
   readBlocked?: boolean;
+  needsSave?: boolean;
 } {
   let damaged = false;
   readBlocked = false;
@@ -346,6 +354,7 @@ export function loadLibrary(): {
         if (!repaired) verifiedRaw = raw;
         return {
           library,
+          needsSave: repaired,
           notice: repaired
             ? "简历列表有异常，已恢复可读取的草稿，保存前会备份原始列表。"
             : "",
@@ -379,15 +388,32 @@ export function loadLibrary(): {
   const library = { activeId: first.id, items: [first] };
   if (!damaged) {
     try {
-      write(library);
+      saveLibrary(library);
     } catch {
       notice = "无法保存到本机，请下载备份；刷新前不要关闭页面。";
     }
   }
   settleLegacyTurns(library.items);
-  return { library, notice };
+  return { library, notice, needsSave: verifiedRaw === null };
 }
 
-export function saveLibrary(library: DocLibrary) {
-  return write(library);
+// Resolve only the active edit. Replaying the old list could revive deleted
+// drafts or roll back changes to other resumes made while the conflict was open.
+export function saveConflictCopy(doc: Resume) {
+  if (readBlocked) throw new LibraryReadError();
+  const raw = readStoredDraft(DOCS_KEY);
+  let parsed;
+  try {
+    parsed = raw && parseLibrary(raw);
+  } catch {
+    throw new LibraryReadError();
+  }
+  if (!parsed || parsed.repaired) throw new LibraryReadError();
+  const { items } = parsed.library;
+  const name = uniqueName(
+    items.map((item) => item.name),
+    (doc.name.trim() || "未命名简历").slice(0, 90) + " 副本",
+  );
+  const copy = makeEntry({ ...doc, name });
+  return commitLibrary({ activeId: copy.id, items: [copy, ...items] }, raw);
 }

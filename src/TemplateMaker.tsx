@@ -1,4 +1,5 @@
 import { watchDraft } from "./draftEvents";
+import { withWriteLock } from "./storageLock";
 import {
   useEffect,
   useId,
@@ -36,9 +37,11 @@ import { TemplateDecorations, templateZones } from "./TemplateDecorations";
 import type { TemplateZone } from "./TemplateDecorations";
 import {
   draftKey,
+  TEMPLATES_KEY,
   newTemplateId,
   readPreviewLabels,
   saveUserTemplate,
+  TemplateConflictError,
 } from "./templateLibrary";
 import type { UserTemplate } from "./templateLibrary";
 import { ToolbarColors, ToolbarFont, useFontPicker } from "./ToolbarAppearance";
@@ -541,17 +544,21 @@ export function TemplateMaker({
   const draftFailed = useRef(false);
   const [draftConflict, setDraftConflict] = useState(initial.raw === undefined);
   const lastPersisted = useRef({ ...current.current });
-  const persist = () => {
-    if (saved.current) return;
+  const unchanged = () => {
     const previous = lastPersisted.current;
     const draft = current.current;
-    if (
+    return (
       previous.doc === draft.doc &&
       previous.areas === draft.areas &&
       previous.labels === draft.labels &&
       previous.name === draft.name &&
       previous.id === draft.id
-    ) {
+    );
+  };
+  const persist = () => {
+    if (saved.current) return;
+    const draft = current.current;
+    if (unchanged()) {
       draftFailed.current = false;
       return;
     }
@@ -588,8 +595,20 @@ export function TemplateMaker({
       onNotice("模板草稿未能保存，请检查本机空间或减少图片大小。");
     }
   };
+  const queueDraft = () => {
+    void withWriteLock(TEMPLATES_KEY, () => {
+      if (!mounted.current || saved.current || unchanged()) return false;
+      persist();
+      if (draftFailed.current) return false;
+    }).catch(() => {
+      if (!mounted.current || saved.current) return;
+      draftFailed.current = true;
+      onNotice("模板草稿未能保存，请检查本机存储权限。");
+    });
+  };
   useEffect(() => {
-    const timer = setTimeout(persist, 250);
+    if (unchanged()) return;
+    const timer = setTimeout(queueDraft, 250);
     return () => clearTimeout(timer);
   }, [doc, name, id, areas, labels]);
   useEffect(() => {
@@ -611,6 +630,10 @@ export function TemplateMaker({
     const unwatch = watchDraft(
       flushDraft,
       () => draftFailed.current && !saved.current,
+      () => {
+        apiRef.current?.flush();
+        queueDraft();
+      },
     );
     return () => {
       canLeave.current = null;
@@ -662,35 +685,42 @@ export function TemplateMaker({
         updatedAt: Date.now(),
       };
       await buildTemplateArt(value);
-      if (!mounted.current) return;
-      const latest = current.current;
-      if (
-        pending.id !== latest.id ||
-        pending.doc !== latest.doc ||
-        pending.name !== latest.name ||
-        pending.areas !== latest.areas ||
-        pending.labels !== latest.labels
-      )
-        throw new Error("模板已修改，请重新保存最新内容。");
-      const owner = draftOwner();
-      const key = draftKey(owner?.id);
-      const changed = localStorage.getItem(key) !== draftBase.current;
-      if (changed && !draftConflict) {
-        draftFailed.current = true;
-        setDraftConflict(true);
-        throw new Error("其他窗口已更新草稿，请另存为新模板。");
-      }
-      if (draftConflict) value.id = newTemplateId();
-      const items = saveUserTemplate(
-        value,
-        draftConflict ? null : (owner?.updatedAt ?? null),
-      );
-      saved.current = true;
-      if (!draftConflict && localStorage.getItem(key) === draftBase.current)
-        localStorage.removeItem(key);
-      onSaved(items, items.find((item) => item.id === value.id)!);
+      await withWriteLock(TEMPLATES_KEY, () => {
+        if (!mounted.current) return;
+        const latest = current.current;
+        if (
+          pending.id !== latest.id ||
+          pending.doc !== latest.doc ||
+          pending.name !== latest.name ||
+          pending.areas !== latest.areas ||
+          pending.labels !== latest.labels
+        )
+          throw new Error("模板已修改，请重新保存最新内容。");
+        const owner = draftOwner();
+        const key = draftKey(owner?.id);
+        const changed = localStorage.getItem(key) !== draftBase.current;
+        if (changed && !draftConflict) {
+          draftFailed.current = true;
+          setDraftConflict(true);
+          throw new Error("其他窗口已更新草稿，请另存为新模板。");
+        }
+        if (draftConflict) value.id = newTemplateId();
+        const items = saveUserTemplate(
+          value,
+          draftConflict ? null : (owner?.updatedAt ?? null),
+        );
+        saved.current = true;
+        if (!draftConflict && localStorage.getItem(key) === draftBase.current)
+          localStorage.removeItem(key);
+        onSaved(items, items.find((item) => item.id === value.id)!);
+      });
     } catch (err) {
       if (!mounted.current) return;
+      if (err instanceof TemplateConflictError) {
+        setDraftConflict(true);
+        onNotice("模板已在其他页面修改或删除，请另存为新模板。");
+        return;
+      }
       onNotice(
         err instanceof DOMException && err.name === "QuotaExceededError"
           ? "本机空间不足，请减少图片大小后重试。"

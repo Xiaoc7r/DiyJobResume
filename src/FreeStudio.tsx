@@ -11,7 +11,6 @@ import type {
 } from "react";
 import {
   Canvas,
-  StaticCanvas,
   FabricObject,
   Textbox,
   IText,
@@ -92,11 +91,16 @@ import {
   makeCanvasShape,
 } from "./workshopShapes";
 import { NumericInput, trackPointer } from "./interaction";
-import { DocumentChanged, exportFilename, printResume } from "./exportName";
+import {
+  DocumentChanged,
+  downloadFile,
+  downloadResume,
+  exportFilename,
+} from "./exportName";
+import { useCanvasExport } from "./useCanvasExport";
 import { FreeLoading } from "./FreeLoading";
 import { ImageUploadDialog } from "./ImageUploadDialog";
 import { PreviewZoom } from "./PreviewZoom";
-import { loadResumeFonts } from "./resumeFonts";
 import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
 import { cloneSceneObjects } from "./freeScene";
 import { SourceInspector } from "./SourceInspector";
@@ -115,8 +119,10 @@ import {
   setPictureClip,
   pictureBackground,
 } from "./canvasBindings";
-import { pageWithTemplateArt } from "./canvasBindingModel";
 import {
+  type Alignment,
+  canvasDefaults as base,
+  arrangeSelection,
   configureCanvasControls,
   elementMoveCursor,
   setElementSize,
@@ -199,16 +205,6 @@ interface Props {
   onSourceText?: (id: string, text: string) => void;
 }
 
-const base = {
-  originX: "left" as const,
-  originY: "top" as const,
-  cornerColor: "#b8755970",
-  borderColor: "#b8755980",
-  cornerStyle: "circle" as const,
-  transparentCorners: true,
-  cornerSize: 7,
-  padding: 2,
-};
 const iconSet = {
   邮箱: Mail,
   电话: Phone,
@@ -229,14 +225,6 @@ const iconSet = {
 };
 const cloneData = <T,>(data: T): T => structuredClone(data);
 const isText = (o?: FabricObject | null): o is Textbox => o instanceof IText;
-const download = (name: string, content: string, type: string) => {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-};
 function Tool({
   name,
   children,
@@ -305,8 +293,7 @@ export default function FreeStudio({
   onSourceText,
 }: Props) {
   const host = useRef<HTMLDivElement>(null),
-    scroll = useRef<HTMLDivElement>(null),
-    flowRoot = useRef<HTMLDivElement>(null);
+    scroll = useRef<HTMLDivElement>(null);
   const scene = useRef<Canvas | null>(null),
     model = useRef<FreeDocument>(undefined!),
     activePage = useRef(0);
@@ -384,7 +371,7 @@ export default function FreeStudio({
     toolRef = useRef<"select" | "hand" | "draw">("select");
   const [pageIndex, setPageIndex] = useState(activePage.current),
     [revision, setRevision] = useState(0),
-    [busy, setBusy] = useState(true);
+    [pageBusy, setBusy] = useState(true);
   const [localZoom, setLocalZoom] = useState(0.75);
   const zoom = previewZoom ?? localZoom;
   const setZoom = (value: SetStateAction<number>) => {
@@ -418,11 +405,6 @@ export default function FreeStudio({
     [confirm, setConfirm] = useState<"delete-page" | null>(null);
   const helpId = useId();
   const helpMode = workshop ? "maker" : "free";
-  const [printPages, setPrintPages] = useState<
-      { svg: string; page: FreePage; layers?: LayerSvg; sourceIndex?: number }[]
-    >([]),
-    [printing, setPrinting] = useState(false);
-  const exportInFlight = useRef(false);
   const [tableRows, setTableRows] = useState(3),
     [tableCols, setTableCols] = useState(2);
   const [selection, setSelection] = useState<Item[]>([]);
@@ -933,74 +915,12 @@ export default function FreeStudio({
       c.add(...children);
       c.setActiveObject(new ActiveSelection(children, { ...base, canvas: c }));
     });
-  const align = (
-    axis: "left" | "center" | "right" | "top" | "middle" | "bottom",
-  ) =>
-    withScene((c) => {
-      const objects = c.getActiveObjects();
-      if (!objects.length) return;
-      c.discardActiveObject();
-      const rects = objects.map((o) => o.getBoundingRect());
-      const box =
-        objects.length === 1
-          ? { left: 0, top: 0, width: page.width, height: page.height }
-          : {
-              left: Math.min(...rects.map((r) => r.left)),
-              top: Math.min(...rects.map((r) => r.top)),
-              width:
-                Math.max(...rects.map((r) => r.left + r.width)) -
-                Math.min(...rects.map((r) => r.left)),
-              height:
-                Math.max(...rects.map((r) => r.top + r.height)) -
-                Math.min(...rects.map((r) => r.top)),
-            };
-      objects.forEach((o) => {
-        const r = o.getBoundingRect();
-        if (axis === "left") o.left += box.left - r.left;
-        if (axis === "right") o.left += box.left + box.width - r.left - r.width;
-        if (axis === "center")
-          o.left += box.left + (box.width - r.width) / 2 - r.left;
-        if (axis === "top") o.top += box.top - r.top;
-        if (axis === "bottom") o.top += box.top + box.height - r.top - r.height;
-        if (axis === "middle")
-          o.top += box.top + (box.height - r.height) / 2 - r.top;
-        o.setCoords();
-      });
-      c.setActiveObject(
-        objects.length === 1
-          ? objects[0]
-          : new ActiveSelection(objects, { ...base, canvas: c }),
-      );
-    });
+  const align = (axis: Alignment) =>
+    withScene((c) => arrangeSelection(c, axis, page));
   const distribute = (horizontal: boolean) =>
-    withScene((c) => {
-      const objects = c.getActiveObjects();
-      if (objects.length < 3) return;
-      c.discardActiveObject();
-      objects.sort((a, b) =>
-        horizontal
-          ? a.getBoundingRect().left - b.getBoundingRect().left
-          : a.getBoundingRect().top - b.getBoundingRect().top,
-      );
-      const rects = objects.map((o) => o.getBoundingRect()),
-        first = rects[0],
-        last = rects.at(-1)!;
-      const extent = horizontal
-        ? last.left + last.width - first.left
-        : last.top + last.height - first.top;
-      const gap =
-        (extent -
-          rects.reduce((n, r) => n + (horizontal ? r.width : r.height), 0)) /
-        (objects.length - 1);
-      let position = horizontal ? first.left : first.top;
-      objects.forEach((o, i) => {
-        if (horizontal) o.left += position - rects[i].left;
-        else o.top += position - rects[i].top;
-        position += (horizontal ? rects[i].width : rects[i].height) + gap;
-        o.setCoords();
-      });
-      c.setActiveObject(new ActiveSelection(objects, { ...base, canvas: c }));
-    });
+    withScene((c) =>
+      arrangeSelection(c, horizontal ? "distributeX" : "distributeY", page),
+    );
   const order = (action: "front" | "back" | "up" | "down") =>
     withScene((c) => {
       c.getActiveObjects().forEach((o) => {
@@ -1167,8 +1087,6 @@ export default function FreeStudio({
       c.remove(...objects);
     });
   };
-  const makeSvg = async (p: FreePage) =>
-    (await import("./freeScene")).sceneSvg(p);
   // Export spans font and SVG loads. Never mix an old drawing with new text.
   const beginExport = () => {
     flush();
@@ -1185,85 +1103,7 @@ export default function FreeStudio({
       )
         throw new DocumentChanged();
     };
-    return { sourceDoc, assertCurrent };
-  };
-  const exportImage = async (format: "png" | "svg") => {
-    if (loading.current || loadFailed.current || exportInFlight.current) return;
-    exportInFlight.current = true;
-    setBusy(true);
-    try {
-      const { sourceDoc, assertCurrent } = beginExport();
-      const data = sourceDoc.freeform;
-      const index = activePage.current;
-      const filename = exportFilename(
-        sourceDoc.name,
-        format,
-        data.pages.length > 1 ? index : undefined,
-      );
-      const exportPage = cloneData(
-        pageWithTemplateArt(sourceDoc, data.pages[index], index)!,
-      );
-      let url: string;
-      if (flowBase) {
-        await loadResumeFonts(
-          sourceDoc.settings.font,
-          sourceDoc.templateStyle?.slots,
-        );
-        const p = exportPage;
-        const { sceneSvg } = await import("./freeScene");
-        const layers = {
-          background: await sceneSvg(p, "background"),
-          foreground: await sceneSvg(p, "foreground"),
-        };
-        assertCurrent();
-        flushSync(() =>
-          setPrintPages([{ svg: "", page: p, layers, sourceIndex: index }]),
-        );
-        const root = flowRoot.current!;
-        root.style.cssText =
-          "display:block;position:fixed;left:-20000px;top:0;pointer-events:none";
-        await new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        );
-        const paper = root.querySelector<HTMLElement>(".resume-paper");
-        if (!paper) throw new Error("原稿尚未准备好");
-        url = await (await import("./domExport")).exportPaper(paper, format);
-      } else if (format === "svg") {
-        const svg = await makeSvg(exportPage);
-        assertCurrent();
-        download(filename, svg, "image/svg+xml");
-        return;
-      } else {
-        const c = new StaticCanvas(undefined, {
-          width: exportPage.width,
-          height: exportPage.height,
-        });
-        try {
-          await c.loadFromJSON(exportPage.canvas);
-          c.backgroundColor = exportPage.background;
-          url = c.toDataURL({ format: "png", multiplier: 2 });
-        } finally {
-          await c.dispose();
-        }
-      }
-      assertCurrent();
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-    } catch (error) {
-      if (alive.current)
-        onNotice?.(
-          error instanceof DocumentChanged
-            ? error.message
-            : "本页图片未能生成，请检查图层和图片后重试。",
-        );
-    } finally {
-      if (flowRoot.current) flowRoot.current.style.cssText = "";
-      setPrintPages([]);
-      exportInFlight.current = false;
-      setBusy(false);
-    }
+    return { sourceDoc, assertCurrent, index: activePage.current };
   };
   const setSourceDesign = (patch: Partial<SourceDesign>, frame = false) => {
     if (!sourceSelection) return;
@@ -1302,85 +1142,25 @@ export default function FreeStudio({
   const selectedSourceDesign = selectedSourceLine
     ? lineDesign({ ...doc, freeform: model.current }, selectedSourceLine)
     : {};
-  const clearPrint = () => {
-    setPrinting(false);
-    setPrintPages([]);
-  };
-  const ready = () =>
-    !!scene.current &&
-    !loading.current &&
-    !loadFailed.current &&
-    !exportInFlight.current;
-  const preparePrint = async (signal: AbortSignal) => {
-    if (!ready()) throw new DocumentChanged();
-    exportInFlight.current = true;
-    setBusy(true);
-    const unlock = () => {
-      exportInFlight.current = false;
-      if (alive.current) setBusy(false);
-    };
-    signal.addEventListener("abort", unlock, { once: true });
-    try {
-      const { sourceDoc, assertCurrent: checkSource } = beginExport();
-      const assertCurrent = () => {
-        signal.throwIfAborted();
-        checkSource();
-      };
-      const data = sourceDoc.freeform;
-      const exportPages = cloneData(
-        data.pages.map((p, i) => pageWithTemplateArt(sourceDoc, p, i)!),
-      );
-      const result: typeof printPages = [];
-      const { sceneSvg } = await import("./freeScene");
-      for (const p of exportPages) {
-        assertCurrent();
-        if (!flowBase) {
-          result.push({ page: p, svg: await sceneSvg(p) });
-          continue;
-        }
-        const [background, foreground] = await Promise.all([
-          sceneSvg(p, "background"),
-          sceneSvg(p, "foreground"),
-        ]);
-        result.push({ page: p, svg: "", layers: { background, foreground } });
-      }
-      // The 20-page cap applies to editable canvases, not the source document.
-      if (flowBase && sourcePageCount > result.length) {
-        const { width, height } = data.pages[0];
-        while (result.length < sourcePageCount)
-          result.push({
-            svg: "",
-            page: { ...blankFreePage(), width, height },
-            layers: { background: "", foreground: "" },
-          });
-      }
-      assertCurrent();
-      flushSync(() => {
-        setPrintPages(result);
-        setPrinting(true);
-      });
-      return {
-        root: flowRoot.current!,
-        assertCurrent: checkSource,
-        clear: clearPrint,
-      };
-    } finally {
-      signal.removeEventListener("abort", unlock);
-      if (!signal.aborted) unlock();
-    }
-  };
-  const print = async () => {
-    if (onRequestPrint) return onRequestPrint();
-    if (!ready()) return;
-    const prepared = await preparePrint(new AbortController().signal);
-    try {
-      prepared.assertCurrent();
-      printResume(docRef.current.name);
-    } catch (error) {
-      prepared.clear();
-      throw error;
-    }
-  };
+  const {
+    exporting,
+    ready,
+    print,
+    preparePrint,
+    exportImage,
+    flowRoot,
+    printing,
+    printPages,
+  } = useCanvasExport({
+    beginExport,
+    canExport: () => !!scene.current && !loading.current && !loadFailed.current,
+    isMounted: () => alive.current,
+    flowBase,
+    sourcePageCount,
+    onNotice,
+    onRequestPrint,
+  });
+  const busy = pageBusy || exporting;
   const api = {
     print,
     flush,
@@ -1822,10 +1602,6 @@ export default function FreeStudio({
     fit();
     return () => observer.disconnect();
   }, [autoFit, page.width, mobilePanel, fitPreview]);
-  useEffect(() => {
-    window.addEventListener("afterprint", clearPrint);
-    return () => window.removeEventListener("afterprint", clearPrint);
-  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement,
@@ -3589,19 +3365,11 @@ export default function FreeStudio({
                         onClick={() => {
                           if (onBackup) return onBackup();
                           flush();
-                          download(
-                            exportFilename(doc.name, "json"),
-                            JSON.stringify(
-                              {
-                                ...doc,
-                                pictures: pendingPictures.current,
-                                freeform: model.current,
-                              },
-                              null,
-                              2,
-                            ),
-                            "application/json",
-                          );
+                          downloadResume({
+                            ...docRef.current,
+                            pictures: pendingPictures.current,
+                            freeform: model.current,
+                          });
                         }}
                       >
                         <Download size={16} />
@@ -3617,7 +3385,7 @@ export default function FreeStudio({
                         aria-describedby="free-export-hint-4"
                         onClick={() => {
                           flush();
-                          download(
+                          downloadFile(
                             exportFilename(doc.name, "txt"),
                             (flowBase
                               ? doc.lines.map((l) => l.text).join("\n") + "\n"
