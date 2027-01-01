@@ -27,7 +27,7 @@ test("a failed layer can be retried without printing a partial resume or sharing
   page,
 }) => {
   let offline = true;
-  await page.route("**/assets/freeScene-*.js", (r) =>
+  await page.route("**/assets/freeScene-*.js*", (r) =>
     offline ? r.fulfill({ status: 404 }) : r.continue(),
   );
   await page.goto("/");
@@ -284,7 +284,7 @@ test("a cold export waits for slow font subsets and artwork without a second cli
     await hold(6500);
     await route.continue();
   });
-  await page.route("**/assets/freeScene-*.js", async (route) => {
+  await page.route("**/assets/freeScene-*.js*", async (route) => {
     await hold(12000);
     await route.continue();
   });
@@ -304,7 +304,7 @@ test("an in-flight preview failure retries once for the pending print", async ({
   let release!: () => void;
   const hold = new Promise<void>((resolve) => (release = resolve));
   let requests = 0;
-  await page.route("**/assets/freeScene-*.js", async (route) => {
+  await page.route("**/assets/freeScene-*.js*", async (route) => {
     if (++requests === 1) {
       await hold;
       await route.abort();
@@ -384,7 +384,7 @@ test("printing waits for the recovered SVG to be committed even if frames run fi
   page,
 }) => {
   let blocked = true;
-  await page.route("**/assets/freeScene-*.js", (r) =>
+  await page.route("**/assets/freeScene-*.js*", (r) =>
     blocked ? r.abort() : r.continue(),
   );
   await page.goto("/");
@@ -411,4 +411,83 @@ test("printing waits for the recovered SVG to be committed even if frames run fi
   });
   await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
   await expect(page.locator("body")).toHaveAttribute("data-images", "3");
+});
+
+test("a stalled scene can recover without waiting for its original request", async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route("**/assets/freeScene-*.js*", (route) => {
+    if (++requests === 1) return;
+    return route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await print(page);
+  await expect(page.locator("body[data-prints], .export-review")).toHaveCount(
+    1,
+    { timeout: 21000 },
+  );
+  if (await dialog(page).count()) {
+    await expect(dialog(page)).toContainText("PDF-LAYER");
+    await button(page, "重新导出").click();
+  }
+  await expect(page.locator("body")).toHaveAttribute("data-images", "3", {
+    timeout: 5000,
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1");
+  expect(requests).toBe(2);
+});
+
+test("font retry replaces only the stalled subset and waits for its replacement", async ({
+  page,
+}) => {
+  let stalled = "",
+    retries = 0;
+  await page.route("**/*.woff2*", (route) => {
+    const url = new URL(route.request().url());
+    if (!stalled) {
+      stalled = url.pathname;
+      return;
+    }
+    if (url.searchParams.has("font-retry")) {
+      expect(url.pathname).toBe(stalled);
+      retries++;
+    }
+    return route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await print(page);
+  await expect(dialog(page)).toContainText("PDF-FONT", { timeout: 21000 });
+  await expect(dialog(page)).toContainText("等待超时");
+  await page.evaluate(() => {
+    const print = window.print;
+    window.print = () => {
+      document.body.dataset.incomplete = String(
+        [...document.fonts].filter(
+          (f) => f.status === "error" || f.status === "loading",
+        ).length,
+      );
+      print();
+    };
+  });
+  await button(page, "重新导出").click();
+  await expect(page.locator("body")).toHaveAttribute("data-prints", "1", {
+    timeout: 5000,
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-incomplete", "0");
+  expect(retries).toBe(1);
+});
+
+test("the startup fallback lets a reader reopen the editor after a failed download", async ({
+  page,
+}) => {
+  await page.route("**/assets/index-*.js", (route) => route.abort(), {
+    times: 1,
+  });
+  await page.goto("/");
+  const reload = page.getByRole("link", { name: "重新加载", exact: true });
+  await expect(reload).toBeVisible({ timeout: 17000 });
+  await reload.click();
+  await expect(page.locator(".app-header button.primary")).toBeVisible();
+  await expect(reload).toHaveCount(0);
 });

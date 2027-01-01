@@ -5,6 +5,21 @@ import { prepareWebFonts } from "./webfont-build.mjs";
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // Native imports coalesce by URL, even if the original request never
+      // completes. Expose the hashed entry URL for a cache-busted retry.
+      name: "scene-entry",
+      apply: "build",
+      transform(_, id) {
+        if (!id.endsWith("/src/sceneEntry.ts")) return;
+        const entry = this.emitFile({
+          type: "chunk",
+          id: id.replace(/sceneEntry\.ts$/, "freeScene.ts"),
+          preserveSignature: "allow-extension",
+        });
+        return `export const sceneEntry = import.meta.ROLLUP_FILE_URL_${entry};`;
+      },
+    },
     { name: "prepare-resume-webfonts", buildStart: prepareWebFonts },
     {
       name: "fontsource-woff2",
@@ -27,6 +42,21 @@ export default defineConfig({
     },
   ],
   build: {
+    rollupOptions: {
+      output: {
+        // Keep Fabric in the same request so a stalled dependency can
+        // also be retried. FreeStudio still shares the normal module.
+        manualChunks(id) {
+          if (
+            id.includes("/node_modules/fabric/") ||
+            id.endsWith("/src/freeScene.ts") ||
+            id.endsWith("/src/canvasSvg.ts")
+          )
+            return "freeScene";
+        },
+        onlyExplicitManualChunks: true,
+      },
+    },
     assetsInlineLimit(file) {
       if (file.includes("/.cache/diy-job-resume/subsets-v1/")) return false;
     },

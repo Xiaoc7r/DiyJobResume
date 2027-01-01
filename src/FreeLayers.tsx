@@ -1,3 +1,4 @@
+import { loadScene } from "./loadScene";
 import { memo } from "react";
 import type { FreePage } from "./freeform";
 import "./free-layers.css";
@@ -15,7 +16,7 @@ async function renderLayers(pages: (FreePage | undefined)[]) {
 
 export async function renderPageLayers(page?: FreePage): Promise<LayerSvg> {
   if (!page?.canvas.objects.length) return empty;
-  const { sceneSvg } = await import("./freeScene");
+  const { sceneSvg } = await loadScene();
   const [background, foreground] = await Promise.all([
     sceneSvg(page, "background"),
     sceneSvg(page, "foreground"),
