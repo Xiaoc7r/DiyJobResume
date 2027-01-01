@@ -1,3 +1,4 @@
+import { holdWrites } from "./holdWrites";
 import { test, expect, type Page } from "@playwright/test";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -39,7 +40,13 @@ test("manual and automatic versions survive reload, restore as copies, and remai
   await openVersions(page);
   await page.locator(".version-list button").first().click();
   await expect(page.locator("dialog pre")).toContainText("第一稿");
+  const lock = await holdWrites(page);
   await button(page, "恢复为副本").click();
+  await lock.waiting(1);
+  await expect(page.locator("dialog")).toBeVisible();
+  await expect(button(page, "恢复为副本")).toBeDisabled();
+  expect((await library(page)).items).toHaveLength(1);
+  await lock.release();
   await expect(page.locator("dialog")).toHaveCount(0);
   expect(
     (await library(page)).items.map(

@@ -173,7 +173,7 @@ export function useResumeLibrary({
 
   // Selecting, importing, creating and deleting all commit once. The UI switches
   // only after storage accepts the complete change, including unsaved typing.
-  const change = (
+  const change = async (
     operation: () => DocLibrary,
     message?: (entry: DocEntry) => string,
     onFailure?: (error: unknown) => void,
@@ -181,7 +181,7 @@ export function useResumeLibrary({
     const id = activeIdRef.current;
     const source = ref.current;
     let committed = false;
-    void withWriteLock(DOCS_KEY, () => {
+    await withWriteLock(DOCS_KEY, () => {
       if (!mounted.current || id !== activeIdRef.current) return false;
       if (source !== ref.current) {
         setNotice("内容已有变化，请重新操作。");
@@ -210,6 +210,7 @@ export function useResumeLibrary({
         setNotice("简历已写入本机，其他窗口可能尚未同步，请先下载备份。");
       else (onFailure ?? reportSaveFailure)(error);
     });
+    return committed;
   };
   const openDoc = (id: string) => {
     if (id === activeIdRef.current) return;
@@ -218,7 +219,7 @@ export function useResumeLibrary({
     );
   };
   function insert(make: (names: string[]) => Resume, action: string) {
-    change(
+    return change(
       () => {
         const items = currentItems();
         const entry = makeEntry(make(items.map((item) => item.name)));

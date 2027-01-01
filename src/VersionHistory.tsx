@@ -28,7 +28,7 @@ export default function VersionHistory({
 }: {
   id: string;
   current: () => Resume;
-  restore: (doc: Resume) => void;
+  restore: (doc: Resume) => Promise<boolean>;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -121,10 +121,14 @@ export default function VersionHistory({
             <button
               className="primary"
               disabled={busy}
-              onClick={() => {
-                close();
-                restore(chosen.doc);
-              }}
+              onClick={() =>
+                void perform(async () => {
+                  if (!(await restore(chosen.doc)))
+                    setError(
+                      "未能恢复副本。请先下载此版本，再检查本机空间或其他窗口的修改。",
+                    );
+                })
+              }
             >
               恢复为副本
             </button>

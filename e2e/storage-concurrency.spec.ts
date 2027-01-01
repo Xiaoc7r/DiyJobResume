@@ -1,3 +1,4 @@
+import { holdWrites } from "./holdWrites";
 import { test, expect, type Page } from "@playwright/test";
 
 test("switching color controls by pointer or keyboard cancels the previous sampler", async ({
@@ -114,42 +115,6 @@ const names = (p: Page) =>
 async function openReady(p: Page) {
   await p.goto("/");
   await expect(p.locator(".save-state")).toHaveText("已保存到本机");
-}
-
-// Hold the same lock as the application to force overlapping writes without sleeps.
-async function holdWrites(page: Page, key = docsKey) {
-  await page.evaluate(
-    (key) =>
-      new Promise<void>((held) => {
-        void navigator.locks.request(
-          key,
-          () =>
-            new Promise<void>((release) => {
-              window.addEventListener("release-test-lock", () => release(), {
-                once: true,
-              });
-              held();
-            }),
-        );
-      }),
-    key,
-  );
-  return {
-    waiting: async (n: number) =>
-      expect
-        .poll(() =>
-          page.evaluate(
-            async (key) =>
-              (await navigator.locks.query()).pending?.filter(
-                (lock) => lock.name === key,
-              ).length ?? 0,
-            key,
-          ),
-        )
-        .toBeGreaterThanOrEqual(n),
-    release: () =>
-      page.evaluate(() => window.dispatchEvent(new Event("release-test-lock"))),
-  };
 }
 
 test("simultaneous saves serialize, preserve both revisions on request and never replay stale text", async ({
