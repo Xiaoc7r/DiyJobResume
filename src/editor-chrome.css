@@ -692,3 +692,116 @@ html[data-theme="dark"] .color-popover.is-picking .color-pipette {
 .template-stamp .row-section[data-line-align="center"]::before {
   width: 100%;
 }
+
+.version-history {
+  border: 0;
+  width: min(440px, 92vw);
+  padding: 22px;
+  color: inherit;
+}
+.version-history::backdrop {
+  background: #18181366;
+  backdrop-filter: blur(3px);
+}
+.version-history .modal-heading {
+  margin-bottom: 0;
+}
+.version-history p,
+.version-history pre {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  opacity: 0.85;
+}
+.version-history pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20vh;
+  overflow: auto;
+}
+.version-list {
+  display: grid;
+  gap: 4px;
+  max-height: 27vh;
+  overflow: auto;
+  margin: 14px 0;
+}
+.version-list button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.version-list button[aria-pressed="true"],
+.version-list button:hover {
+  background: #ba785524;
+  border-color: #ba785567;
+}
+.version-list small {
+  margin-left: auto;
+}
+.version-history footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media print {
+  .version-history,
+  .version-history::backdrop {
+    display: none !important;
+  }
+}
+
+[data-brush] :is([data-simple], [data-edit], .markdown-editor) {
+  cursor: copy;
+}
+.page-caption .tail-jump {
+  font-size: 11px;
+  line-height: 15px;
+  background: none;
+  border: none;
+  margin-left: 10px;
+  padding: 0 4px;
+  color: #905238;
+}
+.page-caption .tail-jump:hover {
+  text-decoration: underline;
+}
+[data-theme="dark"] .page-caption .tail-jump {
+  color: #ebb595;
+}
+[data-local-preview] .ghost-row {
+  opacity: 1;
+  outline: 1px dashed #bd775980 !important;
+  background: transparent !important;
+}
+.revision-input {
+  display: grid;
+  gap: 4px;
+}
+.revision-input textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  max-height: 25vh;
+  line-height: 1.5;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+[data-theme="dark"] .studio .preview-banner {
+  background: #382e27;
+  color: #f7ddc2;
+  border-color: #574639;
+}
+[data-theme="dark"] .studio .preview-banner :is(button, textarea) {
+  background: #282620;
+  color: #f7e5d6;
+  border-color: #735841;
+}
+@media print {
+  .tail-jump {
+    display: none !important;
+  }
+}

@@ -1,3 +1,9 @@
+import { PreviewBanner, changedRows, type Preview } from "./RevisionInput";
+import { useFormatBrush } from "./formatBrush";
+import { shortTail, useLinkedScroll } from "./linkedScroll";
+import { linkedPaste } from "./clipboardLinks";
+import { History, Files } from "lucide-react";
+import { encodeLibrary, decodeLibrary } from "./libraryBackup";
 import { useResumeLibrary } from "./useResumeLibrary";
 import { withWriteLock } from "./storageLock";
 import {
@@ -127,6 +133,7 @@ import {
 } from "./editorDom";
 import { lazyPanel } from "./LazyPanel";
 const repositoryUrl = "https://github.com/Xiaoc7r/DiyJobResume";
+const VersionHistory = lazyPanel("历史版本", () => import("./VersionHistory"));
 const ProductTour = lazyPanel("使用指引", async () => ({
   default: (await import("./ProductTour")).ProductTour,
 }));
@@ -203,6 +210,9 @@ export default function Studio() {
     createDoc,
     removeDoc,
     importDoc,
+    importLibrary,
+    restoreVersion,
+    librarySnapshot,
     openDoc,
     conflict,
     keepBoth,
@@ -258,6 +268,7 @@ export default function Studio() {
   const [panelPosition, setPanelPosition] = useState({ x: 16, y: 82 });
   const [cssOpen, setCssOpen] = useState(false);
   const [uploadKind, setUploadKind] = useState<"证件照" | "校徽" | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const exportButton = useRef<HTMLButtonElement>(null);
   const importRequest = useRef(0);
@@ -280,18 +291,22 @@ export default function Studio() {
     },
     [],
   );
-  const [preview, setPreview] = useState<{
-    key: string;
-    doc: Resume;
-    ids: string[];
-    label: string;
-    kind?: "agent";
-  } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [blockMenu, setBlockMenu] = useState<{
     id: string;
     x: number;
     y: number;
   } | null>(null);
+  const brush = useFormatBrush(
+    doc,
+    mode,
+    (next, ids) => localPreview(next, ids, "paint"),
+    setNotice,
+  );
+  const previewIds = useMemo(
+    () => (preview ? new Set(preview.ids) : undefined),
+    [preview],
+  );
   const view = preview?.doc ?? doc;
   const fontVersion = useResumeFont(
     view.settings.font,
@@ -481,9 +496,7 @@ export default function Studio() {
       const selection = window.getSelection();
       if (!selection?.rangeCount) return;
       const paste = event instanceof ClipboardEvent;
-      const pasted = paste
-        ? event.clipboardData?.getData("text/plain")
-        : undefined;
+
       if (selection.isCollapsed && !paste) return;
       const range = selection.getRangeAt(0);
       const anchor =
@@ -494,6 +507,10 @@ export default function Studio() {
       const host = simple || anchor?.closest(".paper-workspace");
       if (!(event.target instanceof Node && host?.contains(event.target)))
         return;
+      const linked = paste ? linkedPaste(event.clipboardData) : undefined;
+      const pasted = paste
+        ? (linked ?? event.clipboardData?.getData("text/plain"))
+        : undefined;
       const multiline = paste && /[\r\n]/.test(pasted ?? "");
       if (
         paste &&
@@ -509,7 +526,7 @@ export default function Studio() {
         setNotice("内容过长，请控制在 15 万字以内。");
         return;
       }
-      if (!simple && selection.isCollapsed && !multiline) return;
+      if (!simple && selection.isCollapsed && !multiline && !linked) return;
       const rows = selectedRows(
         range,
         simple || document,
@@ -522,6 +539,7 @@ export default function Studio() {
         start === end &&
         start.contains(range.startContainer) &&
         end.contains(range.endContainer) &&
+        !linked &&
         !multiline
       ) {
         if (simple && paste) {
@@ -683,6 +701,7 @@ export default function Studio() {
       pendingSimpleCaret.current =
       pendingCaret.current =
         null;
+    setVersionsOpen(false);
     pdf.close();
     if (stayInFree) rememberFreeEntry(entry.id, entry.doc);
     else freeEntryLayout.current = null;
@@ -733,6 +752,7 @@ export default function Studio() {
         else undo();
       }
       if (e.key === "Escape") {
+        brush.cancel();
         if (cssOpen) {
           setCssOpen(false);
           return;
@@ -1184,6 +1204,18 @@ export default function Studio() {
   };
   const source = useMemo(() => toMarkdown(doc.lines), [doc.lines]),
     currentTemplate = templates.find((t) => t.id === doc.template)!;
+  useLinkedScroll({
+    source: mode === "md" ? mdRef : editorRef,
+    paper: workspace,
+    lines: doc.lines,
+    pages,
+    zoom,
+    enabled: !preview && editorOpen && (mode === "simple" || mode === "md"),
+  });
+  const tailId =
+    !preview && pageCount === 2
+      ? shortTail(pages, paperHeight - view.settings.top - view.settings.bottom)
+      : undefined;
   const resumeStyle = {
     "--accent": view.settings.accent,
     "--ink": view.settings.color,
@@ -1613,6 +1645,24 @@ export default function Studio() {
   const leavePreview = () => {
     if (!pinnedPreview.current) cancelPreview();
   };
+  function localPreview(
+    next: Resume,
+    ids: string[],
+    kind: "paint" | "revision",
+    range?: [number, number],
+  ) {
+    if (exceedsTextLimit(next.lines)) {
+      setNotice("预览内容过长，请精简后再试。");
+      return;
+    }
+    if (agentPreviewApi.current) agentPreviewApi.current.reject();
+    agentPreviewApi.current = null;
+    previewScroll.current = workspace.current?.scrollTop ?? 0;
+    pinnedPreview.current = true;
+    previewReveal.current = true;
+    setPreview({ key: kind, doc: next, ids, kind, label: "", range });
+    setMobile("preview");
+  }
   const beginPreview = (
     key: string,
     next: Resume,
@@ -1717,10 +1767,11 @@ export default function Studio() {
   };
   const confirmPreview = () => {
     if (!preview) return;
-    if (agentPreviewApi.current) {
-      agentPreviewApi.current.accept();
+    if (preview.kind === "agent") {
+      agentPreviewApi.current?.accept();
       return;
     }
+    if (preview.invalid) return;
     const next = preview.doc;
     previewScroll.current = null;
     previewReveal.current = false;
@@ -1852,7 +1903,7 @@ export default function Studio() {
             template={view.template}
             contact={piece.line.id === contactId}
             settings={view.settings}
-            ghost={preview?.ids.includes(piece.line.id)}
+            ghost={previewIds?.has(piece.line.id)}
             flashing={flash === piece.line.id}
             allowDrop={blockAllow}
             selected={
@@ -2010,6 +2061,7 @@ export default function Studio() {
     freeApi.current?.flush();
     if (mode === "maker" && canLeaveMaker.current && !canLeaveMaker.current())
       return;
+    if (preview) cancelPreview();
     if (next === "maker") {
       openMaker();
       return;
@@ -2059,6 +2111,12 @@ export default function Studio() {
       ))}
     </div>
   );
+  const closeAgent = () => {
+    if (preview?.kind === "agent") cancelPreview();
+    agentPreviewApi.current = null;
+    setAgentOpen(false);
+    setLibraryOpen(true);
+  };
   const renderAgentSide = () => (
     <aside
       className={`library-panel agent-side ${mode === "free" || mobile === "library" ? "mobile-active" : ""}`}
@@ -2084,34 +2142,32 @@ export default function Studio() {
         }}
         onPreview={(next) => {
           if (activeIdRef.current !== activeId) return;
-          pinnedPreview.current = false;
+          pinnedPreview.current = true;
           previewScroll.current = workspace.current?.scrollTop ?? 0;
-          previewReveal.current = false;
+          previewReveal.current = true;
           setPreview({
             key: "agent",
             doc: next,
-            ids: [],
-            label: "排版助手建议",
+            ids: changedRows(doc, next),
+            label: `共 ${next.lines.filter((line) => line.kind !== "blank").length} 行内容`,
             kind: "agent",
           });
         }}
         onClearPreview={() => {
           agentPreviewApi.current = null;
+          pinnedPreview.current = false;
           setPreview(null);
           previewScroll.current = null;
         }}
         registerPreviewApi={registerAgentPreview}
-        onClose={() => {
-          agentPreviewApi.current = null;
-          setPreview(null);
-          setAgentOpen(false);
-          setLibraryOpen(true);
-        }}
+        onClose={closeAgent}
       />
     </aside>
   );
   return (
     <div
+      onClickCapture={brush.active ? brush.click : undefined}
+      data-brush={brush.active || undefined}
       className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""}`}
       style={{ "--editor-width": leftWidth + "px" } as CSSProperties}
     >
@@ -2286,8 +2342,7 @@ export default function Studio() {
               freeApi.current?.flush();
               setMobile("library");
               if (agentOpen) {
-                setAgentOpen(false);
-                setLibraryOpen(true);
+                closeAgent();
               } else {
                 setAgentOpen(true);
                 setLibraryOpen(false);
@@ -2328,9 +2383,36 @@ export default function Studio() {
                     上次导出问题
                   </button>
                 )}
+                <button
+                  disabled={mode === "maker"}
+                  onClick={() => {
+                    setFileMenu(false);
+                    setVersionsOpen(true);
+                  }}
+                >
+                  <History size={15} />
+                  历史版本
+                </button>
                 <button onClick={downloadBackup}>
                   <Download size={15} />
                   下载可编辑备份
+                </button>
+                <button
+                  onClick={() => {
+                    setFileMenu(false);
+                    try {
+                      downloadFile(
+                        "全部简历.json",
+                        encodeLibrary(librarySnapshot()),
+                        "application/json",
+                      );
+                    } catch {
+                      setNotice("全部简历备份失败，请先下载当前简历。");
+                    }
+                  }}
+                >
+                  <Files size={15} />
+                  备份全部简历
                 </button>
                 <button
                   onClick={() => {
@@ -2523,6 +2605,34 @@ export default function Studio() {
                       className="markdown-editor"
                       spellCheck={false}
                       aria-label="Markdown 简历内容"
+                      onPaste={(e) => {
+                        const linked = linkedPaste(e.clipboardData);
+                        if (!linked) return;
+                        e.preventDefault();
+                        const el = e.currentTarget;
+                        const start = el.selectionStart;
+                        try {
+                          const lines = parseMarkdown(
+                            source.slice(0, start) +
+                              linked +
+                              source.slice(el.selectionEnd),
+                            doc.lines,
+                          );
+                          if (historyUpdate({ ...doc, lines }))
+                            requestAnimationFrame(() => {
+                              if (
+                                mdRef.current === el &&
+                                ref.current.lines === lines
+                              )
+                                el.setSelectionRange(
+                                  start + linked.length,
+                                  start + linked.length,
+                                );
+                            });
+                        } catch (error) {
+                          setNotice((error as Error).message);
+                        }
+                      }}
                       value={source}
                       onClick={jumpFromCaret}
                       onSelect={jumpFromCaret}
@@ -2683,6 +2793,7 @@ export default function Studio() {
             </>
           )}
           <main
+            data-local-preview={preview?.kind ? true : undefined}
             className={`preview-panel ${mobile === "preview" ? "mobile-active" : ""}`}
           >
             {freeEntering && <FreeLoading overlay />}
@@ -2690,6 +2801,7 @@ export default function Studio() {
               key={mode}
               fontPicker={fontPicker}
               markdown={mode === "md"}
+              brush={brush}
               value={doc.settings}
               defaultAccent={currentTemplate.color}
               canUndo={!!past.length}
@@ -2712,21 +2824,13 @@ export default function Studio() {
               />
             </SourceToolbar>
             {preview && (
-              <div className="preview-banner" role="status">
-                <span>
-                  <b>{preview.kind === "agent" ? "排版预览" : "插入预览"}</b>{" "}
-                  {preview.label}
-                  {preview.kind === "agent"
-                    ? "。这是助手改完的效果，确认后才写进简历。"
-                    : "。单击固定预览，双击卡片直接加入。"}
-                </span>
-                <button onClick={confirmPreview}>
-                  {preview.kind === "agent" ? "接受" : "确认应用"}
-                </button>
-                <button onClick={cancelPreview}>
-                  {preview.kind === "agent" ? "不接受" : "取消"}
-                </button>
-              </div>
+              <PreviewBanner
+                preview={preview}
+                doc={doc}
+                setPreview={setPreview}
+                confirmPreview={confirmPreview}
+                cancelPreview={cancelPreview}
+              />
             )}
             <div
               ref={workspace}
@@ -2791,7 +2895,26 @@ export default function Studio() {
                       height: paperHeight * zoom,
                     }}
                   >
-                    <span className="page-caption">第 {page + 1} 页</span>
+                    <span className="page-caption">
+                      第 {page + 1} 页
+                      {page === 0 && tailId && (
+                        <button
+                          className="tail-jump"
+                          onClick={() => {
+                            const target = workspace.current
+                              ?.querySelectorAll(".page-frame")[1]
+                              ?.querySelector("[data-line]");
+                            locate(tailId);
+                            target?.scrollIntoView({
+                              block: "start",
+                              behavior: "instant",
+                            });
+                          }}
+                        >
+                          定位第 2 页少量内容 ↓
+                        </button>
+                      )}
+                    </span>
                     {renderPaper(page, zoom)}
                   </div>
                 ),
@@ -3149,6 +3272,22 @@ export default function Studio() {
       <div ref={mdMarkRef} className="md-line-mark" aria-hidden="true" />
       {mode !== "maker" && (
         <SelectionTools
+          onPreview={
+            mode === "simple" || mode === "md"
+              ? (ids) => {
+                  const a = doc.lines.findIndex((l) => l.id === ids[0]),
+                    b = doc.lines.findIndex((l) => l.id === ids.at(-1));
+                  if (a < 0 || b < a) return;
+                  window.getSelection()?.removeAllRanges();
+                  localPreview(
+                    { ...doc, lines: doc.lines.slice() },
+                    ids,
+                    "revision",
+                    [a, b + 1],
+                  );
+                }
+              : undefined
+          }
           lines={doc.lines}
           defaultColor={doc.settings.color}
           onRichChange={syncSimple}
@@ -3281,8 +3420,10 @@ export default function Studio() {
             if (target !== ref.current || targetId !== activeIdRef.current)
               throw new Error("简历已切换或修改，已取消导入，请重新选择文件。");
             if (/\.json$/i.test(file.name)) {
-              // 备份文件当成一份新简历，不覆盖当前这份
-              importDoc(readResume(JSON.parse(text)));
+              const raw: unknown = JSON.parse(text);
+              const incoming = decodeLibrary(raw);
+              if (incoming) importLibrary(incoming);
+              else importDoc(readResume(raw));
             } else {
               historyUpdate({
                 ...target,
@@ -3302,6 +3443,18 @@ export default function Studio() {
           }
         }}
       />
+      {versionsOpen && (
+        <VersionHistory
+          id={activeId}
+          current={() => {
+            freeApi.current?.flush();
+            return ref.current;
+          }}
+          restore={restoreVersion}
+          close={() => setVersionsOpen(false)}
+          back={() => setVersionsOpen(false)}
+        />
+      )}
       {pdf.review && (
         <ExportReview
           {...pdf.review}
@@ -3462,8 +3615,8 @@ export default function Studio() {
                   <NumberField
                     label="行距倍数"
                     value={doc.settings.lineHeight}
-                    min={1.1}
-                    max={2.2}
+                    min={1}
+                    max={4}
                     step={0.05}
                     onChange={(n) => settings({ lineHeight: n })}
                   />

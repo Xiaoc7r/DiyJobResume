@@ -12,15 +12,11 @@ import { isResumeFont, resumeFontIds, resumeFonts } from "./resumeFonts";
 import type { AgentSummary, AgentTurn } from "./agentHistory";
 export type { AgentSummary, AgentTurn } from "./agentHistory";
 
-export const AGENT_CONFIG_KEY = "diyjobresume.agent.v1";
+import type { AgentConfig } from "./agentConfig";
+export * from "./agentConfig";
 export { AGENT_TURNS_KEY, turnsKey } from "./agentHistory";
 const NOTICE_KEY = "diyjobresume.agent.notice.v1";
 
-export interface AgentConfig {
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-}
 export interface AgentReply {
   reply: string;
   actions: AgentAction[];
@@ -40,29 +36,6 @@ const KINDS: Exclude<Kind, "blank">[] = [
 ];
 const TEMPLATE_IDS = templates.map((t) => t.id);
 
-export const defaultAgentConfig = (): AgentConfig => ({
-  baseUrl: "https://api.openai.com/v1",
-  model: "gpt-4o-mini",
-  apiKey: "",
-});
-
-export function loadAgentConfig(): AgentConfig {
-  try {
-    const raw = localStorage.getItem(AGENT_CONFIG_KEY);
-    if (!raw) return defaultAgentConfig();
-    const saved = JSON.parse(raw) as Partial<AgentConfig>;
-    return {
-      baseUrl: String(saved.baseUrl || defaultAgentConfig().baseUrl),
-      model: String(saved.model || defaultAgentConfig().model),
-      apiKey: String(saved.apiKey || ""),
-    };
-  } catch {
-    return defaultAgentConfig();
-  }
-}
-export function saveAgentConfig(config: AgentConfig) {
-  localStorage.setItem(AGENT_CONFIG_KEY, JSON.stringify(config));
-}
 export function noticeAccepted() {
   try {
     return localStorage.getItem(NOTICE_KEY) === "1";

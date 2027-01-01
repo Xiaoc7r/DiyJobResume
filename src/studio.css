@@ -146,6 +146,8 @@ a {
   top: 42px;
   right: 0;
   min-width: 200px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid #ddd;
   background: white;

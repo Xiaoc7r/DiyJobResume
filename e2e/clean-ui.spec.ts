@@ -37,13 +37,18 @@ test("source toolbars match workshop spacing with icon-sized color chips", async
     const second = await box(
       toolbar.getByRole("button", { name: "重做", exact: true }),
     );
+    const brush = await box(
+      toolbar.getByRole("button", { name: "格式刷", exact: true }),
+    );
     const rule = await box(toolbar.locator(".source-edit-actions > i").nth(1));
     const upload = await box(
       toolbar.getByRole("button", { name: "上传证件照", exact: true }),
     );
     expect(first.width).toBe(reference.width);
     expect(second.x - first.x - first.width).toBeCloseTo(gap);
-    expect(rule.x - second.x - second.width).toBeCloseTo(beforeDivider);
+    expect(brush.width).toBe(first.width);
+    expect(brush.x - second.x - second.width).toBeCloseTo(gap);
+    expect(rule.x - brush.x - brush.width).toBeCloseTo(beforeDivider);
     expect(upload.x - rule.x - rule.width).toBeCloseTo(afterDivider);
 
     const theme = toolbar.getByRole("button", { name: "主题颜色" });
@@ -100,6 +105,7 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
     "正文颜色",
     "撤销",
     "重做",
+    "格式刷",
     "上传证件照",
     "上传校徽",
     "自定义 CSS",

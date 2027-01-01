@@ -678,7 +678,7 @@ export function readResume(raw: unknown): Resume {
   d.headerAlign = ["template", "left", "center"].includes(s.headerAlign)
     ? s.headerAlign
     : "template";
-  d.lineHeight = numeric(s.lineHeight, d.lineHeight, 1.1, 2.2);
+  d.lineHeight = numeric(s.lineHeight, d.lineHeight, 1, 4);
   for (const k of Object.keys(d.types) as (keyof Settings["types"])[]) {
     const t = s.types?.[k] || {};
     d.types[k] = {

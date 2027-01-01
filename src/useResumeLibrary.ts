@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { autoVersions, deleteVersions } from "./versions";
+import { appendLibrary } from "./libraryBackup";
 import { watchDraft } from "./draftEvents";
 import { StorageSyncError, withWriteLock } from "./storageLock";
 import {
@@ -10,6 +12,7 @@ import {
   LibraryReadError,
   makeEntry,
   saveLibrary,
+  snapshotLibrary,
   saveConflictCopy,
   uniqueName,
 } from "./docs";
@@ -37,6 +40,16 @@ export function useResumeLibrary({
     () =>
       boot.library.items.find((item) => item.id === boot.library.activeId)!.doc,
   );
+  const [checkpoint] = useState(autoVersions);
+  const historyWarned = useRef(false);
+  function remember(entry: DocEntry) {
+    checkpoint(entry.id, entry.doc, () => {
+      if (mounted.current && !historyWarned.current) {
+        historyWarned.current = true;
+        setNotice("历史版本未能保存，请下载备份。");
+      }
+    });
+  }
   const pending = useRef(boot.needsSave ?? false);
   const saveFailed = useRef(!!boot.readBlocked);
   const warnedSize = useRef(false);
@@ -116,7 +129,11 @@ export function useResumeLibrary({
       const items = currentItems();
       if (!pending.current && !saveFailed.current && items === docsRef.current)
         return false;
-      accept(saveLibrary({ activeId: activeIdRef.current, items }));
+      const id = activeIdRef.current;
+      const previous = docsRef.current.find((item) => item.id === id);
+      const library = saveLibrary({ activeId: id, items });
+      accept(library);
+      if (previous && previous.doc !== ref.current) remember(previous);
     } catch (error) {
       reportSaveFailure(error);
       return false;
@@ -159,16 +176,26 @@ export function useResumeLibrary({
   const change = (
     operation: () => DocLibrary,
     message?: (entry: DocEntry) => string,
+    onFailure?: (error: unknown) => void,
   ) => {
     const id = activeIdRef.current;
     const source = ref.current;
+    let committed = false;
     void withWriteLock(DOCS_KEY, () => {
       if (!mounted.current || id !== activeIdRef.current) return false;
       if (source !== ref.current) {
         setNotice("内容已有变化，请重新操作。");
         return false;
       }
+      const previous = docsRef.current.find((item) => item.id === id);
       const library = operation();
+      committed = true;
+      if (
+        previous &&
+        previous.doc !== ref.current &&
+        library.items.some((item) => item.id === id)
+      )
+        remember(previous);
       const entry = library.items.find((item) => item.id === library.activeId)!;
       accept(library);
       activeIdRef.current = entry.id;
@@ -178,7 +205,11 @@ export function useResumeLibrary({
       setConfirmDelete(false);
       onActivate(entry);
       if (message) setNotice(message(entry));
-    }).catch(reportSaveFailure);
+    }).catch((error) => {
+      if (committed)
+        setNotice("简历已写入本机，其他窗口可能尚未同步，请先下载备份。");
+      else (onFailure ?? reportSaveFailure)(error);
+    });
   };
   const openDoc = (id: string) => {
     if (id === activeIdRef.current) return;
@@ -219,6 +250,37 @@ export function useResumeLibrary({
       }),
       "导入",
     );
+  const importLibrary = (incoming: Parameters<typeof appendLibrary>[1]) =>
+    change(
+      () =>
+        saveLibrary(
+          appendLibrary(currentItems(), incoming),
+          activeIdRef.current,
+        ),
+      () => `已导入 ${incoming.docs.length} 份简历，原稿已保留。`,
+      (error) => {
+        if (
+          error instanceof LibraryConflictError ||
+          error instanceof LibraryReadError ||
+          error instanceof StorageSyncError
+        )
+          reportSaveFailure(error);
+        else
+          setNotice(
+            error instanceof DOMException && error.name === "QuotaExceededError"
+              ? "本机空间不足，未导入任何简历。"
+              : "导入失败，请检查浏览器存储权限。",
+          );
+      },
+    );
+  const restoreVersion = (doc: Resume) =>
+    insert(
+      (names) => ({
+        ...doc,
+        name: uniqueName(names, doc.name.slice(0, 88) + " 恢复副本"),
+      }),
+      "恢复",
+    );
   const removeDoc = () => {
     if (docsRef.current.length < 2) return;
     if (!confirmDelete) {
@@ -236,7 +298,12 @@ export function useResumeLibrary({
           id,
         );
       },
-      () => "已删除「" + removed.name + "」",
+      () => {
+        void deleteVersions(id).catch(() =>
+          setNotice("简历已删除，历史版本清理失败。"),
+        );
+        return "已删除「" + removed.name + "」";
+      },
     );
   };
   const keepBoth = () =>
@@ -262,6 +329,13 @@ export function useResumeLibrary({
     createDoc,
     removeDoc,
     importDoc,
+    importLibrary,
+    restoreVersion,
+    librarySnapshot: () =>
+      snapshotLibrary({
+        activeId: activeIdRef.current,
+        items: currentItems(),
+      }),
     openDoc,
     conflict,
     keepBoth,
