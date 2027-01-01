@@ -515,8 +515,17 @@ html[data-theme="dark"] .crest-library-link {
   background: #ffffff0b;
   border-color: transparent;
 }
-[data-theme="dark"] .studio .contact-popover :is(strong, small) {
+[data-theme="dark"] .studio .contact-popover > a {
   color: inherit;
+}
+[data-theme="dark"] .studio .contact-popover strong {
+  color: inherit;
+}
+[data-theme="dark"] .studio .contact-popover :is(span, small) {
+  color: #b3aca1;
+}
+[data-theme="dark"] .studio .contact-popover > a > svg {
+  color: #d6a483;
 }
 [data-theme="dark"] .studio .contact-popover > a:hover {
   background: #ffffff09;

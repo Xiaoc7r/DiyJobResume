@@ -237,6 +237,21 @@ test("icon order, useful shapes and contact links are available without adding c
   page,
 }) => {
   await page.getByRole("button", { name: "联系方式", exact: true }).click();
+  const contacts = page.locator(".contact-popover");
+  await expect(contacts.locator("strong")).toHaveText([
+    "GitHub Issues",
+    "邮箱",
+    "小红书",
+  ]);
+  const issues = contacts.getByRole("link").first();
+  await expect(issues).toHaveAttribute(
+    "href",
+    "https://github.com/Xiaoc7r/DiyJobResume/issues",
+  );
+  await expect(issues).toHaveAttribute("target", "_blank");
+  await page.keyboard.press("Escape");
+  await expect(contacts).toHaveCount(0);
+  await page.getByRole("button", { name: "联系方式", exact: true }).click();
   await expect(
     page.locator('.contact-popover a[href="mailto:xxiaocr@gmail.com"] svg'),
   ).toHaveCount(1);

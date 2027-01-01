@@ -514,7 +514,19 @@
   min-width: 244px;
   padding: 12px;
 }
+@media (max-width: 600px) {
+  .contact-wrap {
+    position: static;
+  }
+  .contact-popover {
+    top: 100%;
+    inset-inline: 0;
+    width: max-content;
+    margin-inline: auto;
+  }
+}
 .contact-popover > span {
+  color: #70665c;
   padding: 2px 8px 6px;
   margin: 0;
 }
@@ -529,6 +541,10 @@
 .contact-popover > a:hover {
   background: #f5f1eb;
 }
+.contact-popover > a > svg {
+  width: 20px;
+  flex-shrink: 0;
+}
 .contact-popover strong {
   display: block;
   font-size: 12px;
@@ -539,7 +555,7 @@
   display: block;
   margin-top: 3px;
   font-size: 11px;
-  color: #8d7f72;
+  color: #70665c;
 }
 .color-sampling-lens {
   position: fixed;

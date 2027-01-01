@@ -126,6 +126,7 @@ import {
   restorePaperCaret,
 } from "./editorDom";
 import { lazyPanel } from "./LazyPanel";
+const repositoryUrl = "https://github.com/Xiaoc7r/DiyJobResume";
 const ProductTour = lazyPanel("使用指引", async () => ({
   default: (await import("./ProductTour")).ProductTour,
 }));
@@ -741,6 +742,7 @@ export default function Studio() {
         setArmed("");
         setPicSelection("");
         setFileMenu(false);
+        setContactOpen(false);
         setDocMenu(false);
         setConfirmDelete(false);
         setBlockMenu(null);
@@ -767,22 +769,17 @@ export default function Studio() {
       document.removeEventListener("pointerdown", close);
     };
   }, [docMenu]);
-  // 「文件」下拉：点页面任何其他地方都收起（点菜单自己和触发按钮不关）
   useEffect(() => {
-    if (!fileMenu) return;
+    if (!fileMenu && !contactOpen) return;
     const close = (e: PointerEvent) => {
-      if ((e.target as HTMLElement | null)?.closest(".file-wrap")) return;
-      setFileMenu(false);
+      const target = e.target as Element;
+      if (fileMenu && !target.closest(".file-wrap")) setFileMenu(false);
+      if (contactOpen && !target.closest(".contact-wrap"))
+        setContactOpen(false);
     };
-    const timer = window.setTimeout(
-      () => document.addEventListener("pointerdown", close),
-      0,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("pointerdown", close);
-    };
-  }, [fileMenu]);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [fileMenu, contactOpen]);
   const measureNode = useRef<HTMLDivElement | null>(null);
   const [measurements] = useState(() => rowMeasurements());
   const measureHost = () => {
@@ -2225,7 +2222,7 @@ export default function Studio() {
           <AppearanceToggle />
           <a
             className="icon-button github-link"
-            href="https://github.com/Xiaoc7r/DiyJobResume"
+            href={repositoryUrl}
             target="_blank"
             rel="noopener noreferrer"
             title="GitHub 仓库"
@@ -2246,6 +2243,17 @@ export default function Studio() {
             {contactOpen && (
               <div className="contact-popover">
                 <span>联系炒肉多</span>
+                <a
+                  href={`${repositoryUrl}/issues`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Github size={18} />
+                  <div>
+                    <strong>GitHub Issues</strong>
+                    <small>查看已有问题或提问</small>
+                  </div>
+                </a>
                 <a href="mailto:xxiaocr@gmail.com">
                   <Mail size={18} />
                   <div>
