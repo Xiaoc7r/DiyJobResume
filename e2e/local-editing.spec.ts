@@ -98,24 +98,26 @@ test("whole library backup is atomic on bad data and quota failures", async ({
   await expect.poll(async () => (await library(page)).items.length).toBe(2);
   expect((await library(page)).items[1]).toEqual(before.items[0]);
 });
-test("brush previews on paper, can be cancelled, committed and undone", async ({
+test("brush applies selected characters across surfaces immediately and undoes", async ({
   page,
 }) => {
-  await seed(page, "# 姓名\n## 教育\n[项目](https://example.org)");
+  await seed(page, "# 姓名\n左**样式**右\n[作品集](https://example.org)");
   const rows = page.locator("[data-simple]");
-  for (const action of ["取消", "确认应用"]) {
-    await rows.nth(1).click();
-    await button(page, "格式刷").click();
-    await rows.nth(2).click();
-    await expect(
-      page.locator(".paper-row.ghost-row .row-section a"),
-    ).toHaveAttribute("href", "https://example.org");
-    await expect(rows.nth(2)).toHaveClass(/simple-text/);
-    await button(page, action).click();
-  }
-  await expect(rows.nth(2)).toHaveClass(/simple-section/);
+  await rows.nth(1).locator("strong").selectText();
+  await button(page, "格式刷").click();
+  const target = page.locator(".resume-paper [data-edit] a").last();
+  await target.evaluate((el) => {
+    const r = document.createRange();
+    r.setStart(el.firstChild!, 1);
+    r.setEnd(el.firstChild!, 2);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(r);
+    el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  });
+  await expect(rows.last().locator("a strong")).toHaveText("品");
+  await expect(rows.last()).toHaveText("作品集");
   await button(page, "撤销").click();
-  await expect(rows.nth(2)).toHaveClass(/simple-text/);
+  await expect(rows.last().locator("strong")).toHaveCount(0);
 });
 test("local revision previews preserve the draft until accepted", async ({
   page,

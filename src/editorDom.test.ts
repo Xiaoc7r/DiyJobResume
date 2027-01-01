@@ -42,7 +42,7 @@ describe("editing selection and whitespace regressions", () => {
     const copy = readResume(JSON.parse(JSON.stringify(doc)));
     expect(copy.pictures).toEqual(doc.pictures);
     expect(copy.freeformBaseline).toEqual(doc.freeformBaseline);
-    expect(copy.pictures.filter((p) => p.anchor)).toHaveLength(3);
+    expect(copy.pictures.filter((p) => p.anchor)).toHaveLength(2);
   });
 });
 

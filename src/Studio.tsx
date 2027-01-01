@@ -105,7 +105,7 @@ import {
   pictureBackground,
   templateKey,
 } from "./canvasBindingModel";
-import { PreviewZoom } from "./PreviewZoom";
+import { PreviewZoom, fitPaper } from "./PreviewZoom";
 import { ImageUploadDialog } from "./ImageUploadDialog";
 import { XiaohongshuIcon } from "./BrandIcons";
 import { FreeLoading } from "./FreeLoading";
@@ -300,7 +300,7 @@ export default function Studio() {
   const brush = useFormatBrush(
     doc,
     mode,
-    (next, ids) => localPreview(next, ids, "paint"),
+    (next) => historyUpdate(next),
     setNotice,
   );
   const previewIds = useMemo(
@@ -889,20 +889,7 @@ export default function Studio() {
     const el = workspace.current;
     if (!el || mode === "free") return;
     const fit = () => {
-      if (autoZoom && el.clientWidth > 0)
-        setZoom(
-          Math.max(
-            0.2,
-            Math.min(
-              2,
-              (el.clientWidth -
-                parseFloat(getComputedStyle(el).paddingLeft) -
-                parseFloat(getComputedStyle(el).paddingRight) -
-                2) /
-                paperWidth,
-            ),
-          ),
-        );
+      if (autoZoom && el.clientWidth > 0) setZoom(fitPaper(el, paperWidth));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -1648,7 +1635,7 @@ export default function Studio() {
   function localPreview(
     next: Resume,
     ids: string[],
-    kind: "paint" | "revision",
+    kind: "revision",
     range?: [number, number],
   ) {
     if (exceedsTextLimit(next.lines)) {
@@ -2166,7 +2153,8 @@ export default function Studio() {
   );
   return (
     <div
-      onClickCapture={brush.active ? brush.click : undefined}
+      onMouseUpCapture={brush.active ? brush.apply : undefined}
+      onKeyUpCapture={brush.active ? brush.keyUp : undefined}
       data-brush={brush.active || undefined}
       className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""}`}
       style={{ "--editor-width": leftWidth + "px" } as CSSProperties}

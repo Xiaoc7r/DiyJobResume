@@ -100,7 +100,7 @@ import {
 import { useCanvasExport } from "./useCanvasExport";
 import { FreeLoading } from "./FreeLoading";
 import { ImageUploadDialog } from "./ImageUploadDialog";
-import { PreviewZoom } from "./PreviewZoom";
+import { PreviewZoom, fitPaper } from "./PreviewZoom";
 import { ToolbarHelpButton, ToolbarHelpPanel } from "./ToolbarHelp";
 import { cloneSceneObjects } from "./freeScene";
 import { SourceInspector } from "./SourceInspector";
@@ -1583,17 +1583,7 @@ export default function FreeStudio({
     const fit = () => {
       const area = scroll.current!;
       if (area.clientWidth <= 0) return;
-      const value = Math.min(
-        2,
-        Math.max(
-          0.2,
-          (area.clientWidth -
-            parseFloat(getComputedStyle(area).paddingLeft) -
-            parseFloat(getComputedStyle(area).paddingRight) -
-            2) /
-            page.width,
-        ),
-      );
+      const value = fitPaper(area, page.width);
       if (onFitZoom) onFitZoom(value);
       else setZoom(value);
     };
@@ -2191,24 +2181,7 @@ export default function FreeStudio({
                 onFitPreview();
                 return;
               }
-              if (scroll.current)
-                setZoom(
-                  Math.min(
-                    2,
-                    Math.max(
-                      0.2,
-                      (scroll.current.clientWidth -
-                        parseFloat(
-                          getComputedStyle(scroll.current).paddingLeft,
-                        ) -
-                        parseFloat(
-                          getComputedStyle(scroll.current).paddingRight,
-                        ) -
-                        2) /
-                        page.width,
-                    ),
-                  ),
-                );
+              if (scroll.current) setZoom(fitPaper(scroll.current, page.width));
               setAutoFit(previewZoom === undefined);
             }}
           />

@@ -1,5 +1,5 @@
 import { createStarter } from "./starter";
-import { demoFor } from "./samples";
+import layout from "./sample-layout.json";
 import { experienceBlocks } from "./experience";
 import { readTemplateStyle } from "./templateStyle";
 import type { TemplateStyle } from "./templateStyle";
@@ -8,7 +8,7 @@ import { readFreeDocument } from "./freeform";
 import type { FreeDocument } from "./freeform";
 import { isResumeFont, type ResumeFont } from "./resumeFonts";
 import { maxPictureSourceLength } from "./uploadImages";
-export { demoFor } from "./samples";
+
 export const PAGE = { width: 794, height: 1123 };
 export const STORAGE_KEY = "diyjobresume.document.v2";
 export const OLD_KEY = "diyjobresume.document.v1";
@@ -358,7 +358,9 @@ export function exceedsTextLimit(lines: Line[]) {
   return false;
 }
 
-export const demo = demoFor("blue");
+export const demo = toMarkdown(layout.lines as Line[]);
+export const demoFor = (template: Template) =>
+  template === "blank" ? "" : demo;
 export function initialResume(template: Template = "blue"): Resume {
   if (template !== "blank")
     return createStarter(

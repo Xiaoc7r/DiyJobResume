@@ -10,7 +10,7 @@ import {
   templates,
   visibleTemplates,
 } from "./flow";
-import { skillLines } from "./samples";
+import layout from "./sample-layout.json";
 describe("selection formatting", () => {
   it("toggles marks while preserving selection and surrounding text", () => {
     for (const mark of ["bold", "italic", "underline", "strike"] as const) {
@@ -84,15 +84,14 @@ describe("requested examples", () => {
       );
       expect(
         doc.lines
-          .slice(
-            start + 1,
-            doc.lines.findIndex(
-              (l) => l.kind === "section" && l.text === "专业奖项",
-            ),
-          )
+          .slice(start + 1)
           .filter((l) => l.kind === "bullet")
           .map((l) => inline(l.text).replace(/<[^>]+>/g, "")),
-      ).toEqual(skillLines);
+      ).toEqual(
+        layout.lines
+          .slice(-8)
+          .map((l) => inline(l.text).replace(/<[^>]+>/g, "")),
+      );
       expect(
         applyTemplate(initialResume(), template).lines.map((l) => l.text),
       ).toEqual(doc.lines.map((l) => l.text));

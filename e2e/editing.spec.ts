@@ -139,7 +139,7 @@ test("zoom persists in both directions and resetting the layout preserves edits"
     .locator(".mini-paper")
     .first()
     .evaluate((el) => el.clientWidth / el.clientHeight);
-  expect(ratio).toBeCloseTo(794 / 1165, 2);
+  expect(ratio).toBeCloseTo(794 / 1377, 2);
 });
 
 test("restoring free layout uses the latest entry and preserves edited text", async ({
@@ -187,7 +187,7 @@ test("default sample keeps the supplied extended paper, crest and six canvas ele
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByLabel("简历名称")).toHaveValue("炒肉多示例简历QAQ");
+  await expect(page.getByLabel("简历名称")).toHaveValue("炒肉多简历示例^ ^");
   await expect(page.locator(".resume-paper")).toHaveCount(1);
   await expect(page.locator(".resume-paper .floating-picture")).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("desktop.png") });
@@ -218,7 +218,7 @@ test("default sample keeps the supplied extended paper, crest and six canvas ele
   expect(Math.abs(boxes[0].y - 21.199555999)).toBeLessThan(1 / 64 + 0.002);
   expect(Math.abs(boxes[0].w - 58.673101129)).toBeLessThan(1 / 64 + 0.002);
   expect(Math.abs(boxes[0].h - 58.735095222)).toBeLessThan(1 / 64 + 0.002);
-  await expect(page.locator(".resume-paper")).toHaveCSS("height", "1165px");
+  await expect(page.locator(".resume-paper")).toHaveCSS("height", "1377px");
   await expect(page.locator(".free-layer-foreground svg image")).toHaveCount(3);
   await expect(page.locator(".free-layer-background svg rect")).toHaveCount(2);
 });

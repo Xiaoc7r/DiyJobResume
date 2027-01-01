@@ -1,3 +1,4 @@
+import { withCrest } from "./crestFixture";
 import { test, expect, type Locator } from "@playwright/test";
 
 async function selectText(row: Locator) {
@@ -15,7 +16,7 @@ async function selectText(row: Locator) {
 test("line alignment persists through Markdown edits, templates, undo, reload and print", async ({
   page,
 }) => {
-  await page.goto("/");
+  await withCrest(page);
   await page.evaluate(() => document.fonts.ready);
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   const md = page.getByLabel("Markdown 简历内容");

@@ -26,7 +26,7 @@ export function createStarter(
   if (doc.freeform) {
     doc.freeform.sourceDesign = Object.fromEntries(
       Object.entries(doc.freeform.sourceDesign || {}).map(([id, style]) => [
-        ids.get(id)!,
+        ids.get(id) ?? id,
         style,
       ]),
     );
@@ -45,13 +45,13 @@ export function createStarter(
   return doc;
 }
 
-// The example's six decorations belong to three experience rows. Only
+// The sample footer belongs to the name, icons to their entries. Only
 // unmodified originals may be removed, never a user's replacement or copy.
 const examples = layout.freeform.pages[0].canvas.objects;
 const employer = (text: string) => text.split("|", 1)[0].trim();
 const rowMarkers = new Map(
   layout.lines
-    .filter((line) => line.kind === "entry")
+    .filter((line) => line.kind === "entry" || line.kind === "name")
     .map((line) => [employer(line.text), line.id]),
 );
 const shape = (object: unknown) =>
@@ -68,13 +68,13 @@ export function reconcileExample(previous: Resume, next: Resume): Resume {
     return next;
   const removed = new Set<string>();
   for (const row of previous.lines) {
-    if (row.kind !== "entry") continue;
+    if (row.kind !== "entry" && row.kind !== "name") continue;
     const index = rowMarkers.get(employer(row.text));
     if (index !== undefined) removed.add(index);
   }
   if (!removed.size) return next;
   for (const row of next.lines) {
-    if (row.kind !== "entry") continue;
+    if (row.kind !== "entry" && row.kind !== "name") continue;
     const index = rowMarkers.get(employer(row.text));
     if (index !== undefined) removed.delete(index);
   }

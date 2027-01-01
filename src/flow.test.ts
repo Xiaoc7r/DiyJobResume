@@ -216,12 +216,12 @@ it("starts the whiteboard empty and preserves typed content across template chan
   );
 });
 
-it("creates independent QAQ examples with six canvas objects and no private history", () => {
+it("creates independent examples with ten canvas objects and no private history", () => {
   const first = initialResume(),
     second = initialResume();
-  expect(first.name).toBe("炒肉多示例简历QAQ");
-  expect(first.freeform!.pages[0]).toMatchObject({ width: 794, height: 1165 });
-  expect(first.freeform!.pages[0].canvas.objects).toHaveLength(6);
+  expect(first.name).toBe("炒肉多简历示例^ ^");
+  expect(first.freeform!.pages[0]).toMatchObject({ width: 794, height: 1377 });
+  expect(first.freeform!.pages[0].canvas.objects).toHaveLength(10);
   expect(first.freeformArchive).toBeUndefined();
   expect(first.freeformBaseline).toBeUndefined();
   expect(first.lines[0].id).not.toBe(second.lines[0].id);
@@ -234,10 +234,10 @@ it("creates independent QAQ examples with six canvas objects and no private hist
   });
   expect(Object.keys(first.freeform!.sourceDesign!)).toHaveLength(3);
   expect(
-    Object.keys(first.freeform!.sourceDesign!).every((id) =>
+    Object.keys(first.freeform!.sourceDesign!).filter((id) =>
       first.lines.some((line) => line.id === id),
     ),
-  ).toBe(true);
+  ).toHaveLength(2);
 });
 it("reading an older source-only draft does not add the example decorations", () => {
   const old = initialResume();
@@ -282,11 +282,11 @@ describe("sample decorations", () => {
       objects[0],
       copy,
     ]);
-    expect(objects).toHaveLength(7);
+    expect(objects).toHaveLength(11);
   });
   it("retains decoration when only the entry date changes, and removes only the deleted experience's pair", () => {
     const doc = initialResume();
-    const entry = doc.lines.find((l) => l.text.includes("ABC信息"))!;
+    const entry = doc.lines.find((l) => l.text.includes("ABC棍木"))!;
     const revised = {
       ...doc,
       lines: doc.lines.map((l) =>
@@ -299,7 +299,7 @@ describe("sample decorations", () => {
       lines: doc.lines.filter((l) => l !== entry),
     });
     const objects = removed.freeform!.pages[0].canvas.objects;
-    expect(objects).toHaveLength(4);
+    expect(objects).toHaveLength(8);
     expect(objects.filter((o) => o.label === "京东.png")).toHaveLength(1);
   });
 });

@@ -250,7 +250,7 @@ test("editing source text and chip styling in free mode remains editable in Mark
   await expect(chip).toHaveCSS("border-width", "2px");
   const md = page.getByLabel("Markdown 简历内容", { exact: true });
   const source = await md.inputValue();
-  await md.fill(source.replace("# 炒肉多", "# 浏览器测试姓名"));
+  await md.fill(source.replace("# 炒肉多(简历示例)", "# 浏览器测试姓名"));
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await expect(page.locator(".free-source-paper .row-name")).toHaveText(
     "浏览器测试姓名",
@@ -439,7 +439,7 @@ test("mobile users can enter free mode, add an icon and return with source intac
   await page.getByRole("button", { name: "插入邮箱图标", exact: true }).click();
   await page.getByRole("button", { name: "画布", exact: true }).click();
   await expect(page.locator(".free-source-paper .row-name")).toHaveText(
-    "炒肉多",
+    "炒肉多(简历示例)",
   );
   const header = await page.locator(".app-header").evaluate((el) => ({
     brand: el.querySelector(".brand")!.getBoundingClientRect().right,
@@ -484,7 +484,9 @@ test("PDF printing contains the original editable text plus decoration layers", 
     .poll(() => page.evaluate(() => (window as any).__printReady))
     .toBe(true);
   expect(await page.title()).toBe(name);
-  await expect(page.locator(".free-print .row-name")).toHaveText("炒肉多");
+  await expect(page.locator(".free-print .row-name")).toHaveText(
+    "炒肉多(简历示例)",
+  );
   await expect(
     page.locator(".free-print code").filter({ hasText: "985" }),
   ).toHaveCSS("border-radius", "3px");
@@ -558,7 +560,7 @@ test("upgrading a previous free draft keeps an accessible editable archive", asy
   expect(doc.freeformArchive.pages[0].canvas.objects[0].text).toBe(
     "保留的旧自由稿",
   );
-  expect(doc.lines[0].text).toBe("炒肉多");
+  expect(doc.lines[0].text).toBe("炒肉多(简历示例)");
 });
 
 test("typing directly in the original paper edits the same source in every mode", async ({

@@ -70,7 +70,7 @@ export interface Preview {
   doc: Resume;
   ids: string[];
   label: string;
-  kind?: "agent" | "paint" | "revision";
+  kind?: "agent" | "revision";
   range?: [number, number];
   invalid?: boolean;
 }
@@ -105,8 +105,6 @@ export function PreviewBanner({
               })
             }
           />
-        ) : preview.kind === "paint" ? (
-          <b>格式预览 · 确认后应用到目标行</b>
         ) : (
           <>
             <b>{preview.kind === "agent" ? "排版预览" : "插入预览"}</b>{" "}

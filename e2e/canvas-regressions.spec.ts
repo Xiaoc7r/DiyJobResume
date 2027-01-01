@@ -1,3 +1,4 @@
+import { withCrest } from "./crestFixture";
 import { test, expect } from "@playwright/test";
 
 async function openCanvas(page: import("@playwright/test").Page) {
@@ -57,6 +58,7 @@ test("crest is selectable, editable, copyable and keeps transparent/white varian
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await withCrest(page);
   await openCanvas(page);
   await elements(page);
   await page
@@ -138,7 +140,7 @@ test("out-of-page stroked elements shrink and grow exactly; paper controls do no
   await height.press("ArrowDown");
   await expect(height).toHaveValue("1164");
   await height.press("ArrowUp");
-  await expect(height).toHaveValue("1165");
+  await expect(height).toHaveValue("1377");
   await elements(page);
   await page.locator(".free-object-name").filter({ hasText: "矩形" }).click();
   await expect(page.getByLabel("元素 X 位置", { exact: true })).toHaveValue(

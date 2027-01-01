@@ -1,6 +1,16 @@
 import type { CSSProperties } from "react";
 import { Minus, Plus } from "lucide-react";
 
+export function fitPaper(area: HTMLElement, width: number) {
+  const style = getComputedStyle(area);
+  const available =
+    area.clientWidth -
+    parseFloat(style.paddingLeft) -
+    parseFloat(style.paddingRight) -
+    2;
+  return Math.max(0.2, Math.min(2, available / width) * 0.9);
+}
+
 export function PreviewZoom({
   value,
   onChange,

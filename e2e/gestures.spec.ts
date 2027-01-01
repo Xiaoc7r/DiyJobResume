@@ -1,9 +1,10 @@
+import { withCrest } from "./crestFixture";
 import { test, expect } from "@playwright/test";
 
 test("picture pointer bursts use one geometry read, keep the final coordinates and one undo step", async ({
   page,
 }) => {
-  await page.goto("/");
+  await withCrest(page);
   await page.evaluate(() => document.fonts.ready);
   await page.getByLabel("预览缩放", { exact: true }).fill("100");
   const picture = page.locator('.floating-picture:has(img[alt*="校徽"])');

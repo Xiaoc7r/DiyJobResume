@@ -23,7 +23,7 @@ describe("bound canvas media and template paint", () => {
   });
   it("keeps explicit image backgrounds ahead of template defaults", () => {
     const doc = initialResume();
-    const crest = doc.pictures[0];
+    const crest = { ...doc.pictures[0], label: "校徽" };
     expect(pictureBackground(crest, doc)).toBe("transparent");
     doc.template = "purplebar";
     expect(pictureBackground(crest, doc)).toBe("#ffffff");

@@ -96,7 +96,7 @@ export function SourceToolbar({
                 <Redo2 size={17} />
               </button>
               <button
-                title="格式刷 · 复制行样式"
+                title="格式刷 · 复制文字格式"
                 aria-label="格式刷"
                 aria-pressed={brush.active}
                 onMouseDown={(e) => e.preventDefault()}

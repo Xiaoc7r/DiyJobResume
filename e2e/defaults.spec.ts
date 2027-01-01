@@ -42,13 +42,13 @@ const saved = async (page: import("@playwright/test").Page) => {
   });
 };
 
-test("the QAQ example keeps its extended paper and six elements through all styled templates and modes", async ({
+test("the starter keeps its extended paper and ten elements through all styled templates and modes", async ({
   page,
 }) => {
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   await page.getByLabel("预览缩放", { exact: true }).fill("100");
-  await expect(page.getByLabel("简历名称")).toHaveValue("炒肉多示例简历QAQ");
+  await expect(page.getByLabel("简历名称")).toHaveValue("炒肉多简历示例^ ^");
   expect(
     await page
       .locator(".template-card")
@@ -63,9 +63,9 @@ test("the QAQ example keeps its extended paper and six elements through all styl
     original = await saved(page);
   expect(original.freeform.pages[0]).toMatchObject({
     width: 794,
-    height: 1165,
+    height: 1377,
   });
-  expect(original.freeform.pages[0].canvas.objects).toHaveLength(6);
+  expect(original.freeform.pages[0].canvas.objects).toHaveLength(10);
   for (const name of [...names, ...extraNames]) {
     await page
       .getByRole("button", { name: `使用${name}模板`, exact: true })
@@ -82,7 +82,7 @@ test("the QAQ example keeps its extended paper and six elements through all styl
         .getBoundingClientRect();
       return [
         ".row-name .ink",
-        ".paper-row:has(.row-name) + .paper-row .row-text .ink",
+        ".paper-row:has(.row-name) ~ .paper-row .row-text .ink",
       ].every((selector) => {
         const range = document.createRange();
         range.selectNodeContents(paper.querySelector(selector)!);
@@ -106,13 +106,11 @@ test("the QAQ example keeps its extended paper and six elements through all styl
     await expect(page.locator(".free-source-paper")).toBeVisible();
     await page.getByRole("button", { name: /^画布元素/ }).click();
     await expect(page.locator(".free-object-name")).toHaveText([
-      name === "紫横" ? "校徽白底" : "校徽透明底",
-      "标题色带",
-      "标题色带",
-      "链接",
-      "京东.png",
-      "京东.png",
-      "视频.png",
+      "证件照透明底",
+      ...original.freeform.pages[0].canvas.objects
+        .slice()
+        .reverse()
+        .map((o: { label: string }) => o.label),
     ]);
     expect(await geometry(page), name).toEqual(originalGeometry);
     if (name === "松墨")

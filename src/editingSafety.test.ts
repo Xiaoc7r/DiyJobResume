@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { initialResume, parseMarkdown } from "./flow";
 import { linkedPaste } from "./clipboardLinks";
-import { captureFormat, paintLines } from "./formatBrush";
+import { captureFormat, paintSelection } from "./formatBrush";
 import { inline } from "./render";
 import { project, shortTail } from "./linkedScroll";
 import {
@@ -64,19 +64,18 @@ it("keeps only matching links without styles or external images", () => {
     "[邮箱](mailto:a@example.org)",
   );
 });
-it("paints heading and emphasis without rewriting link targets or adjacent rows", () => {
+it("paints character emphasis without rewriting link targets or adjacent rows", () => {
   const lines = parseMarkdown(
     '## <span style="color:#885522">**示例**</span>\n[项目](https://example.org) | `API`\n其他',
   );
   const doc = { ...initialResume(), lines };
-  const next = paintLines(
+  const next = paintSelection(
     doc,
-    [lines[1].id],
-    captureFormat({ ...lines[0], align: "right" }),
+    [{ id: lines[1].id, start: 0, end: 2 }],
+    captureFormat(lines[0], 0)!,
   );
   expect(next.lines[1]).toMatchObject({
-    kind: "section",
-    align: "right",
+    kind: "text",
     id: lines[1].id,
   });
   const html = inline(next.lines[1].text);

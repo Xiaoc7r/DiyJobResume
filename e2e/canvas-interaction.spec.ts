@@ -32,7 +32,7 @@ test("document feedback floats, dismisses and expires without shifting the edito
   await menu.click();
   await page
     .locator(".doc-menu")
-    .getByRole("menuitemradio", { name: /炒肉多示例简历QAQ/ })
+    .getByRole("menuitemradio", { name: "炒肉多简历示例^ ^" })
     .click();
   await menu.click();
   await page
@@ -48,7 +48,7 @@ test("document feedback floats, dismisses and expires without shifting the edito
   await expect(confirm).toHaveCSS("background-color", "rgb(143, 55, 40)");
   await expect(confirm).toHaveCSS("color", "rgb(255, 255, 255)");
   await confirm.click();
-  await expect(toast).toContainText("已删除「炒肉多示例简历QAQ」");
+  await expect(toast).toContainText("已删除「炒肉多简历示例^ ^」");
   await expect(toast).not.toHaveCSS("background-color", lightToast);
   await expect(toast).toHaveCSS("animation-duration", "3s");
   await expect(page.locator(".notice, .free-message")).toHaveCount(0);
