@@ -1,3 +1,4 @@
+import { afterPaint } from "./interaction";
 import { useEffect, useState } from "react";
 import type { TemplateStyle } from "./templateStyle";
 
@@ -136,6 +137,35 @@ export function loadResumeFonts(font: ResumeFont, slots?: FontSlots) {
   return Promise.all(selectedFonts(font, slots).map(loadResumeFont));
 }
 
+// Retry only requests that were still in flight at the previous timeout.
+// Completed subsets and new requests made since then must not be restarted.
+const stalledFonts = new WeakSet<FontFace>();
+const isStalled = (face: FontFace) =>
+  face.status === "loading" && stalledFonts.has(face);
+let stalledReady: Promise<FontFaceSet> | undefined;
+export function rememberStalledFonts() {
+  for (const face of document.fonts) {
+    if (face.status === "loading") {
+      stalledFonts.add(face);
+      stalledReady = document.fonts.ready;
+    }
+  }
+}
+
+// Chromium can keep waiting for a disconnected FontFace after its rule
+// was replaced. Only bypass that specific readiness promise.
+async function waitForCurrentFonts() {
+  if (document.fonts.ready !== stalledReady) {
+    await document.fonts.ready;
+    return;
+  }
+  await afterPaint();
+  const pending = Array.from(document.fonts).filter(
+    (face) => face.status === "loading",
+  );
+  await Promise.allSettled(pending.map((face) => face.loaded));
+}
+
 // FontFaceSet.ready also resolves for failed webfonts. Only retry families
 // actually in the resume, and only request matching subsets on failure.
 export async function verifyPrintFonts(
@@ -144,12 +174,19 @@ export async function verifyPrintFonts(
   text: () => string,
 ) {
   await loadResumeFonts(font, slots);
-  await document.fonts.ready;
   const families = new Set(
     selectedFonts(font, slots).flatMap((id) =>
       fontFamilies(resumeFonts[id].stack),
     ),
   );
+  if (
+    Array.from(document.fonts).some(
+      (face) => isStalled(face) && families.has(faceFamily(face.family)),
+    )
+  ) {
+    resetFailedFaces([...families]);
+  }
+  await waitForCurrentFonts();
   const failed = new Set(
     Array.from(document.fonts)
       .filter(
@@ -168,7 +205,7 @@ export async function verifyPrintFonts(
       ),
     ),
   );
-  await document.fonts.ready;
+  await waitForCurrentFonts();
 }
 
 const faceFamily = (family: string) => family.replaceAll(/["']/g, "").trim();
@@ -181,7 +218,8 @@ function resetFailedFaces(families: string[]) {
     Array.from(document.fonts)
       .filter(
         (face) =>
-          face.status === "error" && families.includes(faceFamily(face.family)),
+          (face.status === "error" || isStalled(face)) &&
+          families.includes(faceFamily(face.family)),
       )
       .map((face) => faceKey(face.family, face.weight, face.unicodeRange)),
   );
@@ -301,7 +339,7 @@ export function useResumeFont(font: ResumeFont, slots?: FontSlots) {
     };
     document.fonts.addEventListener("loadingdone", loaded);
     void loadResumeFonts(font, slots)
-      .then(() => document.fonts.ready)
+      .then(waitForCurrentFonts)
       .then(updated, () => {
         /* The fallback stack keeps the resume editable. */
       });

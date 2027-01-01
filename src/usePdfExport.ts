@@ -6,7 +6,8 @@ import type { FreeStudioApi } from "./FreeStudio";
 import { checkContent, checkRendered } from "./productTools";
 import type { ExportIssue } from "./productTools";
 import { DocumentChanged, printResume } from "./exportName";
-import { verifyPrintFonts } from "./resumeFonts";
+import { ExportTimeout, limited, resourceTimeout } from "./exportTiming";
+import { verifyPrintFonts, rememberStalledFonts } from "./resumeFonts";
 import { usePdfDestinationTip } from "./ExportReview";
 
 const stages = {
@@ -55,13 +56,6 @@ interface Options {
 }
 type Review = { issues: ExportIssue[]; diagnostic?: string; failure?: string };
 
-class ExportTimeout extends Error {
-  constructor(readonly ms: number) {
-    super("Export step timed out");
-  }
-}
-const resourceTimeout = 15_000;
-
 function diagnostics(
   stage: Stage,
   mode: Mode,
@@ -85,22 +79,6 @@ function diagnostics(
     browser + " · " + system,
     failed ? "本机保存失败" : "未检测到保存错误",
   ].join("\n");
-}
-function limited<T>(task: Promise<T>, ms: number, signal: AbortSignal) {
-  let timer: ReturnType<typeof setTimeout>;
-  let abort: () => void;
-  return Promise.race([
-    task,
-    new Promise<never>((_, reject) => {
-      abort = () => reject(new DocumentChanged());
-      timer = setTimeout(() => reject(new ExportTimeout(ms)), ms);
-      if (signal.aborted) abort();
-      else signal.addEventListener("abort", abort, { once: true });
-    }),
-  ]).finally(() => {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", abort);
-  });
 }
 export function usePdfExport(options: Options) {
   const tip = usePdfDestinationTip();
@@ -206,7 +184,10 @@ export function usePdfExport(options: Options) {
           );
       const [fontIssue] = await Promise.all([
         fonts
-          .catch((error: unknown) => ({ error }))
+          .catch((error: unknown) => {
+            if (error instanceof ExportTimeout) rememberStalledFonts();
+            return { error };
+          })
           .finally(() => {
             if (!controller.signal.aborted) enter("LAYER");
           }),

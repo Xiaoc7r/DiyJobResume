@@ -1,3 +1,4 @@
+import { loadScene } from "./loadScene";
 import { useArtwork } from "./useArtwork";
 import type { CSSProperties } from "react";
 import type { TemplateStyle } from "./templateStyle";
@@ -10,7 +11,7 @@ const dataUrl = (svg: string) => {
   return "data:image/svg+xml;base64," + btoa(binary);
 };
 export async function buildTemplateArt(template: TemplateStyle) {
-  const { sceneSvg } = await import("./freeScene");
+  const { sceneSvg } = await loadScene();
   const page = template.drawings.pages[0],
     frame = template.sectionFrame;
   const render = async (section: boolean) => {

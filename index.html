@@ -10,9 +10,24 @@
     />
     <title>DiyJobResume · 在线简历编辑器</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      setTimeout(() => {
+        const help = document.getElementById("startup-help");
+        if (help) help.hidden = false;
+      }, 12000);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p
+        hidden
+        id="startup-help"
+        role="status"
+        style="margin: 12vh 20px; text-align: center; line-height: 1.8"
+      >
+        编辑器加载时间较长，请检查网络或<a href="">重新加载</a>。
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
