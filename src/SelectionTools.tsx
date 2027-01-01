@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   Link2,
+  Eye,
   Columns2,
   SlidersHorizontal,
   X,
@@ -137,6 +138,7 @@ type Target = (
 export function SelectionTools({
   lines,
   onSource,
+  onPreview,
   onKind,
   onAlign,
   onColumns,
@@ -153,6 +155,7 @@ export function SelectionTools({
     focus?: boolean,
   ) => void;
   defaultColor?: string;
+  onPreview?: (ids: string[]) => void;
   onKind: (ids: string[], kind: Kind) => void;
   onAlign: (ids: string[], align?: LineAlignment) => void;
   onColumns: (id: string, count: number) => void;
@@ -420,8 +423,9 @@ export function SelectionTools({
     setMenu(null);
   };
   const toggleMenu = (name: Menu) => setMenu(menu === name ? null : name);
-  const toolbarWidth = Math.min(400, window.innerWidth - 16);
-  const toolbarHeight = toolbarWidth < 400 ? 70 : 37;
+  const fullWidth = onPreview ? 436 : 400;
+  const toolbarWidth = Math.min(fullWidth, window.innerWidth - 16);
+  const toolbarHeight = toolbarWidth < fullWidth ? 70 : 37;
   const edge = Math.max(0, target?.edge ?? 0);
   const above = (target?.top ?? 0) - toolbarHeight - 8;
   const below = (target?.bottom ?? 0) + 8;
@@ -543,7 +547,7 @@ export function SelectionTools({
               }}
             />
           </div>
-          <i aria-hidden="true" />
+          {toolbarWidth === fullWidth && <i aria-hidden="true" />}
           <div className="selection-group">
             <button
               type="button"
@@ -595,6 +599,19 @@ export function SelectionTools({
               }))}
               position={menuPosition}
             />
+            {onPreview && (
+              <button
+                aria-label="局部修改预览"
+                title="预览所选行的修改"
+                onClick={() => {
+                  setTarget(null);
+                  setMenu(null);
+                  onPreview(target.ids);
+                }}
+              >
+                <Eye size={16} />
+              </button>
+            )}
           </div>
         </div>
       )}

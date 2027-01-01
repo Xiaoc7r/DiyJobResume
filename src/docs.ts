@@ -279,6 +279,37 @@ function parseLibrary(raw: string) {
   return { library: { activeId, items }, repaired };
 }
 
+// Read other tabs' committed drafts for export without changing the merge base.
+// An unsaved local edit and a conflicting remote draft both belong in the backup.
+export function snapshotLibrary(local: DocLibrary): DocLibrary {
+  if (readBlocked) throw new LibraryReadError();
+  const raw = readStoredDraft(DOCS_KEY);
+  if (raw === verifiedRaw) return local;
+  const remote = raw && parseLibrary(raw);
+  if (!remote || remote.repaired) throw new LibraryReadError();
+  const base = verifiedRaw ? parseLibrary(verifiedRaw)?.library : undefined;
+  const current = local.items.find((item) => item.id === local.activeId)!;
+  const saved = remote.library.items.find((item) => item.id === local.activeId);
+  const original = base?.items.find((item) => item.id === local.activeId);
+  const items = remote.library.items;
+  if (!saved) return { ...local, items: [current, ...items] };
+  if (
+    entrySignature(current) === entrySignature(original) ||
+    entrySignature(current) === entrySignature(saved)
+  )
+    return { ...local, items };
+  if (entrySignature(original) === entrySignature(saved))
+    return {
+      ...local,
+      items: items.map((item) => (item.id === local.activeId ? current : item)),
+    };
+  const copy = makeEntry({
+    ...current.doc,
+    name: current.name.slice(0, 90) + " 本窗口副本",
+  });
+  return { activeId: copy.id, items: [copy, ...items] };
+}
+
 export function saveLibrary(library: DocLibrary, editingId = library.activeId) {
   if (readBlocked) throw new LibraryReadError();
   if (verifiedStorage !== localStorage) verifiedRaw = null;

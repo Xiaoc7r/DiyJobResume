@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import {
+  Paintbrush,
   Undo2,
   Redo2,
   ImagePlus,
@@ -26,6 +27,7 @@ export function SourceToolbar({
   onChange,
   onUndo,
   onRedo,
+  brush,
   onPhoto,
   onCrest,
   onCss,
@@ -41,6 +43,7 @@ export function SourceToolbar({
   onChange: (patch: Partial<Settings>) => void;
   onUndo: () => void;
   onRedo: () => void;
+  brush: { active: boolean; toggle: () => void };
   onPhoto: () => void;
   onCrest: () => void;
   onCss: () => void;
@@ -91,6 +94,15 @@ export function SourceToolbar({
                 onClick={onRedo}
               >
                 <Redo2 size={17} />
+              </button>
+              <button
+                title="格式刷 · 复制行样式"
+                aria-label="格式刷"
+                aria-pressed={brush.active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={brush.toggle}
+              >
+                <Paintbrush size={17} />
               </button>
             </div>
             <i aria-hidden="true" />

@@ -5,6 +5,8 @@ import {
   loadLibrary,
   largeLibrary,
   saveLibrary,
+  snapshotLibrary,
+  makeEntry,
   uniqueName,
   LibraryConflictError,
   LibraryReadError,
@@ -28,6 +30,25 @@ afterEach(() => {
 });
 
 describe("resume library", () => {
+  it("exports concurrent additions and both sides of a conflict without changing the save baseline", () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    const { library } = loadLibrary();
+    const local = structuredClone(library),
+      remote = structuredClone(library);
+    local.items[0].name = local.items[0].doc.name = "本机改稿";
+    remote.items[0].doc.name = "另一窗口";
+    remote.items.push(makeEntry(initialResume("blank")));
+    storage.setItem(DOCS_KEY, JSON.stringify(remote));
+    const backup = snapshotLibrary(local);
+    expect(backup.items.map((item) => item.doc.name)).toEqual([
+      "本机改稿 本窗口副本",
+      "另一窗口",
+      "空白简历",
+    ]);
+    expect(storage.getItem(DOCS_KEY)).toEqual(JSON.stringify(remote));
+    expect(() => saveLibrary(local)).toThrow(LibraryConflictError);
+  });
   it("updates the size warning from the serialized library after removing large content", () => {
     vi.stubGlobal("localStorage", memoryStorage());
     const { library } = loadLibrary();

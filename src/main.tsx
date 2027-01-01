@@ -9,6 +9,9 @@ import "@fontsource/noto-serif-sc/400.css";
 import "@fontsource/noto-serif-sc/700.css";
 import "@fontsource/nunito/400.css";
 import "@fontsource/nunito/700.css";
+import { loadAgentConfig } from "./agentConfig";
+// Remove credentials from older installations even if the assistant stays closed.
+loadAgentConfig();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

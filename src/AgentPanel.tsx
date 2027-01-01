@@ -74,12 +74,12 @@ export function AgentPanel({
   onClose: () => void;
 }) {
   const [config, setConfig] = useState(loadAgentConfig),
-    [draft, setDraft] = useState(loadAgentConfig),
+    [draft, setDraft] = useState(config),
     [setupOpen, setSetupOpen] = useState(false),
     [agreed, setAgreed] = useState(noticeAccepted),
     [input, setInput] = useState(""),
     [tab, setTab] = useState<"chat" | "paste">(() =>
-      loadAgentConfig().apiKey ? "chat" : "paste",
+      config.apiKey ? "chat" : "paste",
     ),
     [pasteText, setPasteText] = useState(""),
     [running, setRunning] = useState(false),
@@ -374,6 +374,7 @@ export function AgentPanel({
           }
         : null,
     );
+    return () => registerPreviewApi(null);
   }, [pending, registerPreviewApi]);
 
   const pasteInfo = useMemo(() => {
@@ -491,7 +492,9 @@ export function AgentPanel({
             <span>接口地址</span>
             <input
               value={draft.baseUrl}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+              onChange={(e) =>
+                setDraft({ ...draft, baseUrl: e.target.value, apiKey: "" })
+              }
               placeholder="https://api.openai.com/v1"
               spellCheck={false}
             />
@@ -506,7 +509,7 @@ export function AgentPanel({
             />
           </label>
           <label>
-            <span>API Key</span>
+            <span>API Key（仅本次打开有效）</span>
             <input
               type="password"
               value={draft.apiKey}
@@ -524,7 +527,7 @@ export function AgentPanel({
             />
             <span>
               我了解：点发送时，<b>排版参数、板块标题和简历正文</b>
-              会发送到上面的地址，以便它改写内容。Key 只存在本机浏览器。
+              会发送到上面的地址。刷新或关闭页面后需重新输入 Key。
             </span>
           </label>
           <div className="agent-setup-actions">
